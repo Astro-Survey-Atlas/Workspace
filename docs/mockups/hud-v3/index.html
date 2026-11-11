@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="utf-8"><title>Workspace HUD 设计稿 · 总览</title>
-<link rel="stylesheet" href="shared.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Workspace HUD 设计稿 · 总览</title>
+<link rel="stylesheet" href="shared.css?v=info-tips-20261110-5">
 <style>
 .idx{padding:28px 40px 60px;max-width:1280px;margin:0 auto}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
@@ -32,7 +32,7 @@
     </div>
     <div class="card"><span class="scrollid">02</span>
       <div class="kicker"><i></i>CATALOG</div><h3>用户资产</h3>
-      <p>资产列表改成板面表格，行内直接看数据类型、项目阶段与该资产的空间覆盖状态。</p>
+      <p>列表优先展示完整资产名称、类型与覆盖状态；详情点击后按需打开，不再常驻挤占列表。</p>
       <div class="links"><a class="btn sm" href="catalog.html?theme=dark">DARK →</a><a class="btn sm ghost" href="catalog.html?theme=light">LIGHT →</a></div>
     </div>
     <div class="card"><span class="scrollid">03</span>
@@ -59,12 +59,12 @@
 
   <div class="notice" style="margin-top:22px">
     <b>说明</b>所有页面共用 <span class="u">shared.css</span>（token 与组件）与 <span class="u">shell.js</span>（顶栏）。
-    主题按 ?theme= 参数切换，缺省时跟随系统。
+    全局底部 Agent 是各模式共有的必要层：收起也能输入，展开时主内容让位。仅本地交互预览，未连接模型，不会执行操作。
   </div>
 </main>
 <div class="mock-note">MOCKUP · 静态设计稿 · 未接入真实数据</div>
 <script type="module">
-import { applyChrome } from "./shared.js";
+import { applyChrome } from "./shared.js?v=info-tips-20261110-5";
 applyChrome("");
 </script>
 </body>

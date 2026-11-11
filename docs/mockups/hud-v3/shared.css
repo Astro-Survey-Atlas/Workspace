@@ -126,14 +126,33 @@ h2{font:700 19px/1.2 var(--sans);margin-top:7px;text-shadow:var(--txtglow)}
 .sh .r{margin-left:auto;font:700 9.5px var(--mono);letter-spacing:.18em;color:var(--dim)}
 .sh h2{margin-top:4px}
 
-/* ---------- metrics ---------- */
-.metrics{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);background:var(--plate3);margin-top:12px}
-.metrics div{padding:9px 11px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
-.metrics div:nth-child(3n){border-right:0}
-.metrics div:nth-last-child(-n+3){border-bottom:0}
-.metrics dt{font:700 8.5px var(--mono);letter-spacing:.18em;color:var(--dim)}
-.metrics dd{font:700 19px var(--mono);line-height:1.15;margin-top:3px;text-shadow:var(--txtglow);white-space:nowrap}
-.metrics dd em{font-style:normal;font-size:10px;color:var(--dim);margin-left:4px;letter-spacing:.1em;text-shadow:none}
+/* Quiet inline help; fixed popovers escape clipped columns and modal drawers. */
+.info-button,.package-filters .info-button{position:relative;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;min-height:0;padding:0;margin-inline-start:4px;vertical-align:middle;border:0;color:var(--dim);font:400 11px/1 var(--mono);letter-spacing:0;background:none;box-shadow:none}
+.info-button::before{content:"";position:absolute;inset:4px;border:1px solid var(--line2);border-radius:50%;pointer-events:none}
+.info-button:hover,.info-button:focus-visible,.package-filters .info-button:hover{color:var(--ink)}
+.info-tip{position:fixed;inset:auto;margin:0;width:max-content;max-width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:10px 12px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);box-shadow:var(--shadow);font:400 12px/1.7 var(--sans);letter-spacing:0;white-space:normal;overflow-wrap:anywhere;z-index:1000;text-align:left}
+
+/* ---------- compact read-only status, not dashboard tiles ---------- */
+.metrics{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:10px;padding:5px 0;border-block:1px solid var(--line)}
+.metrics>div{display:inline-flex;align-items:baseline;gap:5px;max-width:100%}
+.metrics dt{font:400 10.5px/16px var(--sans);color:var(--dim)}
+.metrics dd{font:400 11px/16px var(--mono);color:var(--ink);white-space:nowrap}
+.metrics dd em{font:400 10px var(--sans);color:var(--dim);margin-left:4px}
+.status-overview{margin-top:10px;border-block:1px solid var(--line)}
+.status-overview summary{padding:7px 0;font:400 11px/1.6 var(--sans);color:var(--dim);cursor:pointer}
+.status-overview summary span{margin-left:8px;color:var(--ink)}
+.status-overview summary:focus-visible{outline:2px solid var(--line2);outline-offset:3px}
+.status-overview .metrics{margin-top:0;padding:0 0 8px;border:0}
+
+/* These buttons alone filter the public-package sample rows; counts stay static. */
+.package-filters{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:3px}
+.package-filters button{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 9px;border:1px solid var(--line);font:400 11px/1.5 var(--sans);color:var(--dim)}
+.package-filters button span{font:400 11px var(--mono)}
+.package-filters button[aria-pressed="true"]{border-color:var(--line2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--line2)}
+.package-filters button:hover:not(:disabled){border-color:var(--line2);color:var(--ink)}
+.package-filters button:focus-visible{outline:2px solid var(--line2);outline-offset:2px}
+.package-filters button:disabled{opacity:.45;cursor:not-allowed}
+#package-empty td{padding:24px 10px;text-align:center;color:var(--dim)}
 
 /* ---------- layer rows ---------- */
 .sect{display:flex;align-items:center;gap:8px;padding:9px 0 8px;font:700 9.5px var(--mono);letter-spacing:.2em;color:var(--dim);text-transform:uppercase}
@@ -234,7 +253,7 @@ h2{font:700 19px/1.2 var(--sans);margin-top:7px;text-shadow:var(--txtglow)}
   background-position:calc(100% - 14px) 14px,calc(100% - 9px) 14px;background-size:5px 5px;background-repeat:no-repeat}
 
 /* ---------- misc ---------- */
-.mock-note{position:fixed;right:22px;bottom:16px;z-index:40;font:700 9px var(--mono);letter-spacing:.2em;color:var(--dim);
+.mock-note{position:relative;margin:0 20px 12px auto;width:fit-content;max-width:calc(100% - 40px);font:700 9px var(--mono);letter-spacing:.2em;color:var(--dim);
   padding:6px 9px;border:1px dashed var(--line2);background:var(--plate2)}
 .foot{margin-top:26px;border-top:1px solid var(--line);padding:16px 0 28px;display:flex;gap:20px;
   font:700 9.5px var(--mono);letter-spacing:.2em;color:var(--dim)}
@@ -255,3 +274,111 @@ h2{font:700 19px/1.2 var(--sans);margin-top:7px;text-shadow:var(--txtglow)}
 .step.on b{color:var(--hot)}
 .step span{font:700 12px var(--sans)}
 .step small{font:400 9.5px var(--mono);color:var(--dim);letter-spacing:.08em}
+
+/* ---------- global Agent: a reserved layout row, never a floating overlay ---------- */
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+:where(button,a,input,select,[tabindex]):focus-visible{outline:2px solid var(--ind);outline-offset:3px}
+body.has-agent{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.has-agent>.top{position:relative;flex:none}
+.workspace-content{position:relative;z-index:1;flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;scroll-padding:16px}
+/* The existing panels retain their internal scrolling. At short heights the
+   outer viewport also scrolls, preserving bottom controls and inspectors. */
+.has-agent .cockpit{height:100%;min-height:460px}
+.has-agent .cockpit>.col{min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.has-agent .cockpit .plate{flex-shrink:0}
+.has-agent .cockpit .plate.grow{flex-shrink:1}
+.agent-dock{position:relative;z-index:25;flex:none;min-width:0;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.agent-panel{display:flex;flex-direction:column;height:clamp(170px,29vh,300px);height:clamp(170px,29dvh,300px);min-height:0;border-bottom:1px solid var(--line)}
+.agent-heading{display:flex;align-items:center;gap:18px;flex:none;min-height:62px;padding:10px 22px;background:var(--head)}
+.agent-heading-copy{min-width:0}
+.agent-kicker{font:700 9px var(--mono);letter-spacing:.18em;color:var(--ind)}
+.agent-heading h2{font:700 16px var(--sans);margin-top:4px}
+.agent-heading-actions{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
+.agent-heading-actions .sel{width:160px;max-width:100%;font-size:11px}
+.agent-messages{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px 22px;scrollbar-color:var(--line2) transparent;scroll-padding:8px}
+.agent-message{display:grid;grid-template-columns:180px minmax(0,1fr);column-gap:18px;row-gap:4px;padding:9px 12px;border-left:2px solid var(--ind);background:var(--ind-soft);flex:none}
+.agent-message.user{border-left-color:var(--hot);background:var(--hot-soft)}
+.agent-message-role{font:700 9px/1.6 var(--mono);letter-spacing:.08em;color:var(--ind)}
+.agent-message.user .agent-message-role{color:var(--hot)}
+.agent-message p{font:400 12px/1.6 var(--sans);white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.agent-message small{grid-column:2;font:400 10px/1.5 var(--mono);color:var(--dim);overflow-wrap:anywhere}
+.agent-composer{display:flex;align-items:center;gap:4px;height:31px;padding:0 20px;min-width:0}
+.agent-composer input{width:0;min-width:0;flex:1;height:100%;padding:0 6px;font:400 13px var(--sans);color:var(--ink);background:transparent;border:0;border-radius:0}
+.agent-composer input::placeholder{color:var(--dim);opacity:1}
+.agent-composer input:focus{outline:1px solid var(--line2);outline-offset:-3px}
+.agent-composer input:focus-visible{outline-color:var(--ind)}
+.agent-strip-button{display:grid;place-items:center;flex:none;width:27px;height:27px;color:var(--dim)}
+.agent-strip-button:hover{color:var(--ink)}
+.agent-strip-button:focus-visible{outline-width:1px;outline-offset:-2px}
+.agent-strip-button svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.agent-dock .btn{clip-path:none}
+.agent-context-line{display:flex;align-items:center;flex-wrap:wrap;flex:none;gap:7px 12px;padding:8px 22px 0;min-width:0;color:var(--dim);font:400 10px/1.5 var(--sans)}
+.agent-attach[aria-pressed="true"]{color:var(--ink);background:var(--ind-soft)}
+.agent-current-context{overflow-wrap:anywhere}
+.agent-attachment{display:inline-flex;align-items:center;gap:8px;min-width:0;padding:2px 7px;border:1px solid var(--line);color:var(--ink);overflow-wrap:anywhere}
+.agent-attachment button{flex:none;display:grid;place-items:center;width:24px;height:24px;font-size:18px;color:var(--dim)}
+.agent-meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;flex:none;gap:3px 16px;padding:0 22px 8px;font:400 9px/1.5 var(--mono);letter-spacing:.06em;color:var(--dim)}
+
+/* Keep navigation and the persistent composer usable without redesigning modes. */
+@media(max-width:1200px){
+  .has-agent>.top{height:auto;min-height:62px;flex-wrap:wrap;gap:10px 18px;padding:10px 20px}
+  .has-agent .top .nav{order:3;flex:1 0 100%;margin:0;overflow-x:auto;flex-wrap:nowrap;padding-bottom:3px}
+  .has-agent .top .mode-marker{margin-left:auto}
+  .has-agent .cockpit,.has-agent .cockpit.wide{grid-template-columns:244px minmax(320px,1fr);height:auto;min-height:100%;align-content:start}
+  .has-agent .cockpit.left-only{grid-template-columns:244px minmax(0,1fr)}
+  .has-agent .cockpit>.col{overflow:visible;min-height:400px}
+  .has-agent .cockpit>.col:last-child:nth-child(3){grid-column:1/-1;min-height:240px;display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  .has-agent .cockpit>.col:last-child:nth-child(3)>.plate:only-child{grid-column:1/-1}
+}
+@media(max-width:760px){
+  .has-agent>.top{padding:9px 14px;gap:8px 12px}
+  .has-agent .top .brand img{width:52px;height:auto}
+  .has-agent .top .brand strong{font-size:12px}
+  .has-agent .top .brand small{font-size:8px;letter-spacing:.15em}
+  .has-agent .top .mode-marker,.has-agent .top .statechip.live{display:none}
+  .has-agent .top [data-theme-toggle]{margin-left:auto;flex:none;font-size:9px;letter-spacing:.05em}
+  .has-agent .top .nav{font-size:12px;gap:3px}
+  .has-agent .cockpit,.has-agent .cockpit.wide,.has-agent .cockpit.left-only{grid-template-columns:minmax(0,1fr);padding:12px;gap:12px}
+  .has-agent .cockpit>.col{min-height:0}
+  .has-agent .cockpit>.col:last-child:nth-child(3){display:flex;grid-column:auto;min-height:0}
+  .has-agent .cockpit>.col>.plate.grow{flex:auto}
+  .has-agent .cockpit .stage{height:390px;flex:auto!important;min-height:300px}
+  .has-agent .wide-wrap{min-height:180px}
+  .has-agent .search{flex-wrap:wrap}
+  .has-agent .search .field{min-width:140px;overflow:hidden}
+  .has-agent .foot{flex-wrap:wrap;gap:8px;letter-spacing:.05em}
+  .has-agent .ph{padding-inline:10px;letter-spacing:.1em;overflow:hidden}
+  .has-agent .two{grid-template-columns:minmax(0,1fr);flex:auto}
+  .has-agent .track{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .has-agent .idx{padding:20px 14px 30px}
+  .has-agent .idx .grid{grid-template-columns:minmax(0,1fr)}
+  .has-agent .idx .notice{flex-wrap:wrap}
+  .agent-heading{padding:9px 12px;gap:8px;flex-wrap:wrap}
+  .agent-heading-copy .agent-kicker{display:none}
+  .agent-heading h2{font-size:13px;margin-top:0}
+  .agent-heading-actions{width:100%;margin:0;gap:6px}
+  .agent-heading-actions .sel{width:0;flex:1;min-width:90px}
+  .agent-heading-actions .btn{padding-inline:8px;font-size:10px;letter-spacing:0}
+  .agent-messages{padding:10px 12px;gap:8px}
+  .agent-message{grid-template-columns:minmax(0,1fr);padding:8px 10px;gap:4px}
+  .agent-message small{grid-column:1}
+  .agent-composer{height:37px;padding-inline:10px;gap:2px}
+  .agent-composer input{font-size:16px}
+  .agent-strip-button{width:32px;height:32px}
+  .agent-context-line{padding:8px 12px 0;gap:6px 9px;font-size:9px}
+  .agent-meta{padding:0 12px 8px;font-size:9px;letter-spacing:0}
+  #agent-storage-note{font-size:8px}
+  .mock-note{margin-right:12px;max-width:calc(100% - 24px);font-size:8px;letter-spacing:.08em}
+}
+@media(max-height:560px){
+  /* Short/keyboard-height viewports still reserve a usable main scroll row.
+     Let the transcript shrink before the persistent composer; unusually long
+     context labels can scroll inside the dock instead of clipping the page. */
+  .workspace-content{min-height:80px}
+  .agent-dock{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;overflow-y:auto}
+  .agent-panel{height:145px;flex:0 1 145px;min-height:64px;overflow-y:auto}
+  .agent-heading{min-height:44px;padding-block:6px}
+  .agent-heading-copy h2{display:none}
+  .agent-composer{flex:none}
+}

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="utf-8"><title>连接器 · Workspace HUD 设计稿</title>
-<link rel="stylesheet" href="shared.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>连接器 · Workspace HUD 设计稿</title>
+<link rel="stylesheet" href="shared.css?v=info-tips-20261110-5">
 <style>
 .viewtabs{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 4px}
 .viewtabs a{padding:9px 14px;font:700 11px var(--mono);letter-spacing:.16em;color:var(--dim);border-bottom:2px solid transparent}
@@ -16,9 +16,8 @@
       <div class="ph"><b>◆</b>ACCESS<span class="r">CONNECTORS</span></div>
       <div class="pb" style="padding-bottom:10px">
         <div class="kicker"><i></i>WORKSPACE</div>
-        <h1>连接器</h1>
-        <p class="sub">登记数据所在位置与访问方式。连接检测只验证端点、路径或数据库主机。</p>
-        <dl class="metrics">
+        <h1>连接器<button type="button" class="info-button" aria-label="连接器说明" data-help="登记数据所在位置与访问方式。连接检测只验证端点、路径或数据库主机。">i</button></h1>
+        <dl class="metrics" aria-label="连接器状态 · 只读占位统计">
           <div><dt>TOTAL</dt><dd>22</dd></div>
           <div><dt>READY</dt><dd>16</dd></div>
           <div><dt>DRAFT</dt><dd>4</dd></div>
@@ -87,8 +86,8 @@
 </main>
 <div class="mock-note">MOCKUP · 静态设计稿 · 未接入真实数据</div>
 <script type="module">
-import { applyChrome } from "./shared.js";
-import { topbar, icon } from "./shell.js";
+import { applyChrome } from "./shared.js?v=info-tips-20261110-5";
+import { topbar, icon } from "./shell.js?v=info-tips-20261110-5";
 document.body.insertAdjacentHTML("afterbegin", topbar("connectors"));
 applyChrome("connectors");
 document.querySelectorAll("[data-icon]").forEach((node) => { node.innerHTML = icon(node.dataset.icon); });

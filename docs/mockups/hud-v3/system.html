@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="utf-8"><title>系统配置 · Workspace HUD 设计稿</title>
-<link rel="stylesheet" href="shared.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>系统配置 · Workspace HUD 设计稿</title>
+<link rel="stylesheet" href="shared.css?v=info-tips-20261110-5">
 <style>
 .side-tabs{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line)}
 .side-tabs a{display:grid;grid-template-columns:24px 1fr auto;gap:9px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);
@@ -23,16 +23,18 @@
       <div class="ph"><b>◆</b>SETTINGS<span class="r">WORKSPACE</span></div>
       <div class="pb" style="padding-bottom:10px">
         <div class="kicker"><i></i>WORKSPACE</div>
-        <h1>系统配置</h1>
-        <p class="sub">AI Provider、MCP Server、数据服务端点与生产能力注册表。</p>
-        <dl class="metrics">
-          <div><dt>PROVIDERS</dt><dd>2</dd></div>
-          <div><dt>MCP</dt><dd>3</dd></div>
-          <div><dt>CONNECTED</dt><dd>4</dd></div>
-          <div><dt>SERVICES</dt><dd>5</dd></div>
-          <div><dt>CAPABILITIES</dt><dd>9</dd></div>
-          <div><dt>BACKUP</dt><dd>1</dd></div>
-        </dl>
+        <h1>系统配置<button type="button" class="info-button" aria-label="系统配置说明" data-help="AI Provider、MCP Server、数据服务端点与生产能力注册表。">i</button></h1>
+        <details class="status-overview">
+          <summary>状态概览<span>已连接 4</span></summary>
+          <dl class="metrics" aria-label="配置状态 · 只读占位统计">
+            <div><dt>PROVIDERS</dt><dd>2</dd></div>
+            <div><dt>MCP</dt><dd>3</dd></div>
+            <div><dt>CONNECTED</dt><dd>4</dd></div>
+            <div><dt>SERVICES</dt><dd>5</dd></div>
+            <div><dt>CAPABILITIES</dt><dd>9</dd></div>
+            <div><dt>BACKUP</dt><dd>1</dd></div>
+          </dl>
+        </details>
       </div>
       <nav class="side-tabs">
         <a class="on"><b>01</b>AI Provider<small>2 ›</small></a>
@@ -82,8 +84,8 @@
 </main>
 <div class="mock-note">MOCKUP · 静态设计稿 · 未接入真实数据</div>
 <script type="module">
-import { applyChrome } from "./shared.js";
-import { topbar, icon } from "./shell.js";
+import { applyChrome } from "./shared.js?v=info-tips-20261110-5";
+import { topbar, icon } from "./shell.js?v=info-tips-20261110-5";
 document.body.insertAdjacentHTML("afterbegin", topbar("system"));
 applyChrome("system");
 document.querySelectorAll("[data-icon]").forEach((node) => { node.innerHTML = icon(node.dataset.icon); });

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="utf-8"><title>数据覆盖 · Workspace HUD 设计稿</title>
-<link rel="stylesheet" href="shared.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>数据覆盖 · Workspace HUD 设计稿</title>
+<link rel="stylesheet" href="shared.css?v=info-tips-20261110-5">
 </head>
 <body>
 <i class="frame-c tl"></i><i class="frame-c tr"></i><i class="frame-c bl"></i><i class="frame-c br"></i>
@@ -13,16 +13,18 @@
       <div class="ph"><b>◆</b>DATA COVERAGE<span class="r">LAYERS</span></div>
       <div class="pb" style="padding-bottom:12px">
         <div class="kicker"><i></i>WORKSPACE</div>
-        <h1>数据覆盖</h1>
-        <p class="sub">公开覆盖与用户资产状态已载入。球面颜色表达覆盖来源；层间偏移只用于显示。</p>
-        <dl class="metrics">
-          <div><dt>ACTIVE</dt><dd>3</dd></div>
-          <div><dt>PUBLIC</dt><dd>3</dd></div>
-          <div><dt>OWNED</dt><dd>0</dd></div>
-          <div><dt>SCANS</dt><dd>0<em>已暂停</em></dd></div>
-          <div><dt>CELLS</dt><dd>2247</dd></div>
-          <div><dt>ORDER</dt><dd>O6</dd></div>
-        </dl>
+        <h1>数据覆盖<button type="button" class="info-button" aria-label="数据覆盖说明" data-help="公开覆盖与用户资产状态已载入。球面颜色表达覆盖来源；层间偏移只用于显示。">i</button></h1>
+        <details class="status-overview">
+          <summary>状态概览<span>已启用 3 · 扫描暂停</span></summary>
+          <dl class="metrics" aria-label="覆盖状态 · 只读占位统计">
+            <div><dt>ACTIVE</dt><dd>3</dd></div>
+            <div><dt>PUBLIC</dt><dd>3</dd></div>
+            <div><dt>OWNED</dt><dd>0</dd></div>
+            <div><dt>SCANS</dt><dd>0<em>已暂停</em></dd></div>
+            <div><dt>CELLS</dt><dd>2247</dd></div>
+            <div><dt>ORDER</dt><dd>O6</dd></div>
+          </dl>
+        </details>
       </div>
       <div class="pb tight" style="padding-top:0;flex:1;min-height:0;display:flex;flex-direction:column">
         <div class="sect">数据图层<output>1 SOURCES · 2247 CELLS</output></div>
@@ -85,11 +87,10 @@
   <!-- ── right: inspector ────────────────────────────────────────────── -->
   <div class="col">
     <section class="plate hot grow">
-      <div class="ph"><b>◆</b>REGION SELECTION<span class="r">NO SELECTION</span></div>
+      <div class="ph"><b>◆</b>REGION SELECTION<button type="button" class="info-button" aria-label="选区操作指引" data-help="左键点击区块查看覆盖；右键打开任务菜单或进入 Aladin。">i</button><span class="r">NO SELECTION</span></div>
       <div class="empty">
         <span class="reticle"></span>
         <span>NO SELECTION</span>
-        <p class="sub" style="max-width:230px;text-align:center">左键点击区块查看覆盖；右键打开任务菜单或进入 Aladin。</p>
       </div>
     </section>
     <section class="plate">
@@ -106,8 +107,8 @@
 </main>
 <div class="mock-note">MOCKUP · 静态设计稿 · 未接入真实数据</div>
 <script type="module">
-import { applyChrome, coverageGlobe } from "./shared.js";
-import { topbar, icon } from "./shell.js";
+import { applyChrome, coverageGlobe } from "./shared.js?v=info-tips-20261110-5";
+import { topbar, icon } from "./shell.js?v=info-tips-20261110-5";
 // The shell goes in first so applyChrome can find its logo and theme link.
 document.body.insertAdjacentHTML("afterbegin", topbar("layers"));
 applyChrome("layers");

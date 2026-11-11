@@ -2,6 +2,8 @@
    Static only: no API calls, no app code. Theme follows ?theme=, else the
    stored preference, else the OS setting. */
 
+import { agentDock } from "./shell.js?v=info-tips-20261110-5";
+
 const THEME_KEY = "asa-mock-theme";
 const params = new URLSearchParams(location.search);
 
@@ -32,6 +34,324 @@ export function applyChrome(page) {
   const logo = document.querySelector("[data-logo]");
   if (logo) logo.src = theme === "dark" ? "icon_without_name_lon_web_dark.svg" : "icon_without_name_lon_web.svg";
   document.querySelectorAll(`[data-page="${page}"]`).forEach((node) => node.classList.add("on"));
+  mountAgent(page);
+  mountHelp();
+}
+
+/** Keep explanatory copy out of the layout, including inside native dialogs. */
+function mountHelp() {
+  let active = null;
+  let closeTimer;
+  const cancelClose = () => clearTimeout(closeTimer);
+  function close() {
+    cancelClose();
+    if (!active) return;
+    const { button, tip } = active;
+    if (tip.hasAttribute("popover")) tip.hidePopover();
+    tip.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    active = null;
+  }
+  const deferClose = () => {
+    cancelClose();
+    closeTimer = setTimeout(close, 180);
+  };
+  function position(button, tip) {
+    const margin = 12, gap = 6;
+    const anchor = button.getBoundingClientRect();
+    const bounds = tip.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const height = window.innerHeight;
+    const left = Math.max(margin, Math.min(anchor.left, width - bounds.width - margin));
+    const below = anchor.bottom + gap;
+    const top = below + bounds.height <= height - margin ? below : anchor.top - bounds.height - gap;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${Math.max(margin, Math.min(top, height - bounds.height - margin))}px`;
+  }
+  function open(button, tip) {
+    cancelClose();
+    if (active?.button === button) return;
+    close();
+    active = { button, tip };
+    tip.hidden = false;
+    if (tip.hasAttribute("popover")) tip.showPopover();
+    position(button, tip);
+    button.setAttribute("aria-expanded", "true");
+  }
+  document.querySelectorAll("button[data-help]:not([data-help-ready])").forEach((button, index) => {
+    button.dataset.helpReady = "";
+    const tip = document.createElement("div");
+    tip.id = button.dataset.helpId || `info-tip-${index + 1}`;
+    tip.className = "info-tip";
+    tip.setAttribute("role", "tooltip");
+    tip.textContent = button.dataset.help;
+    tip.hidden = true;
+    if (typeof tip.showPopover === "function") tip.setAttribute("popover", "manual");
+    // Descendants of a modal stay interactive rather than becoming inert.
+    (button.closest("dialog") || document.body).append(tip);
+    button.setAttribute("aria-describedby", tip.id);
+    button.setAttribute("aria-expanded", "false");
+    let wasOpen = null;
+    button.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "touch") open(button, tip);
+    });
+    const leave = (event) => { if (event.pointerType !== "touch") deferClose(); };
+    button.addEventListener("pointerleave", leave);
+    tip.addEventListener("pointerenter", cancelClose);
+    tip.addEventListener("pointerleave", leave);
+    button.addEventListener("focus", () => open(button, tip));
+    button.addEventListener("blur", deferClose);
+    button.addEventListener("pointerdown", () => { wasOpen = active?.button === button; });
+    button.addEventListener("click", () => {
+      const shouldClose = wasOpen ?? active?.button === button;
+      wasOpen = null;
+      if (shouldClose) close(); else open(button, tip);
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !active) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    close();
+  }, true);
+  document.addEventListener("pointerdown", (event) => {
+    if (active && !active.button.contains(event.target) && !active.tip.contains(event.target)) close();
+  });
+  document.addEventListener("scroll", (event) => {
+    if (active && event.target !== active.tip) close();
+  }, true);
+  document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("close", close));
+  window.addEventListener("resize", close);
+  window.addEventListener("blur", close);
+}
+
+const AGENT_KEY = "asa-hud-agent-preview-v1";
+const AGENT_PRESENTATION = "compact-strip-v1";
+const PAGE_CONTEXTS = {
+  "": "总览 · HUD v3 设计稿",
+  layers: "数据覆盖 · 当前页面（无天区选区）",
+  catalog: "用户资产 · HSC PDR3 Wide 2.1 HDF5 index（示例）",
+  connectors: "连接器 · 当前列表（示例）",
+  packages: "公开资源集 · 当前目录（示例）",
+  workflow: "数据生产 · Euclid × DESI 流水线（示例）",
+  system: "系统配置 · 当前页面（不含凭据）",
+};
+// The state always lives in memory first. Storage denial/quota never blocks UI.
+let agentMemory;
+let agentStorageAvailable = true;
+
+function newPreviewSession(number) {
+  return { id: `local-${number}`, title: `会话 ${number}`, draft: "", attachment: null, messages: [] };
+}
+
+function validAttachment(value) {
+  return value === null || (value && Object.hasOwn(PAGE_CONTEXTS, value.page) &&
+    typeof value.label === "string" && value.label.length <= 240);
+}
+
+function validAgentState(value) {
+  return value?.version === 1 && typeof value.open === "boolean" &&
+    Number.isSafeInteger(value.nextSession) && value.nextSession > 1 &&
+    Array.isArray(value.sessions) && value.sessions.length > 0 &&
+    value.sessions.every((session) => typeof session.id === "string" && typeof session.title === "string" &&
+      typeof session.draft === "string" && session.draft.length <= 2000 && validAttachment(session.attachment) &&
+      Array.isArray(session.messages) && session.messages.every((message) =>
+        ["user", "preview"].includes(message.role) && typeof message.text === "string" && validAttachment(message.context))) &&
+    value.sessions.some((session) => session.id === value.active);
+}
+
+function migrateAgentPresentation(state) {
+  if (state.presentation !== AGENT_PRESENTATION) {
+    state.open = false;
+    state.presentation = AGENT_PRESENTATION;
+  }
+  return state;
+}
+
+function readAgentState() {
+  if (agentMemory) return agentMemory;
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(AGENT_KEY) || "null");
+    if (validAgentState(stored)) agentMemory = stored;
+  } catch { agentStorageAvailable = false; }
+  agentMemory ??= { version: 1, open: false, active: "local-1", nextSession: 2, sessions: [newPreviewSession(1)] };
+  return migrateAgentPresentation(agentMemory);
+}
+
+/** Mount after the page's main exists. Content and Agent are sibling layout rows,
+    not an overlay; a scrollable main viewport keeps every inspector reachable. */
+function mountAgent(page) {
+  if (document.getElementById("workspace-agent")) return;
+  const main = document.querySelector("body > main");
+  if (!main) return;
+  const viewport = document.createElement("div");
+  viewport.id = "workspace-content";
+  viewport.className = "workspace-content";
+  main.before(viewport);
+  viewport.append(main);
+  document.querySelectorAll(".mock-note").forEach((node) => viewport.append(node));
+  document.body.insertAdjacentHTML("beforeend", agentDock());
+  document.body.classList.add("has-agent");
+  const state = readAgentState();
+  const currentPage = Object.hasOwn(PAGE_CONTEXTS, page) ? page : "";
+  const currentContext = { page: currentPage, label: PAGE_CONTEXTS[currentPage] };
+  const byId = (id) => document.getElementById(id);
+  const panel = byId("agent-panel");
+  const input = byId("agent-collapsed-input");
+  const toggle = byId("agent-open");
+  const messages = byId("agent-messages");
+  const select = byId("agent-session-select");
+  const attach = byId("agent-collapsed-attach");
+  const feedback = byId("agent-feedback");
+  const activeSession = () => state.sessions.find((session) => session.id === state.active);
+  const announce = (text) => { feedback.textContent = text; };
+
+  function storageLabel() {
+    byId("agent-storage-note").textContent = agentStorageAvailable
+      ? "仅本标签页暂存 · 不会上传"
+      : "存储不可用 · 本页内存保留，切页可能丢失";
+  }
+  function persist() {
+    agentMemory = state;
+    try {
+      sessionStorage.setItem(AGENT_KEY, JSON.stringify(state));
+      agentStorageAvailable = true;
+    } catch { agentStorageAvailable = false; }
+    storageLabel();
+  }
+  function renderAttachment() {
+    const attachment = activeSession().attachment;
+    const samePage = attachment?.page === currentPage;
+    byId("agent-current-context").textContent = `当前：${currentContext.label}`;
+    byId("agent-attachment").hidden = !attachment;
+    byId("agent-attachment-label").textContent = attachment
+      ? `已附加${samePage ? "" : "（来自其他页面）"}：${attachment.label}` : "";
+    attach.setAttribute("aria-pressed", String(Boolean(attachment)));
+    const label = attachment ? "取消附加上下文" : "附加上下文";
+    attach.querySelector("span").textContent = label;
+    attach.setAttribute("aria-label", label);
+    attach.title = attachment
+      ? `已附加${samePage ? "" : "（来自其他页面）"}：${attachment.label}；点击取消`
+      : `附加：${currentContext.label}`;
+  }
+  function appendMessage(role, text, context = null, example = false) {
+    const article = document.createElement("article");
+    article.className = `agent-message ${role}`;
+    const label = document.createElement("span");
+    label.className = "agent-message-role";
+    label.textContent = example ? (role === "user" ? "YOU / 示例" : "AGENT / 示例，非模型回复")
+      : (role === "user" ? "YOU / 本地消息" : "PREVIEW / 非模型回复");
+    const copy = document.createElement("p");
+    copy.textContent = text;
+    article.append(label, copy);
+    if (context) {
+      const tag = document.createElement("small");
+      tag.textContent = `附加上下文：${context.label}`;
+      article.append(tag);
+    }
+    messages.append(article);
+  }
+  function renderMessages() {
+    messages.replaceChildren();
+    appendMessage("user", "帮我理解当前页面，并整理下一步可以做什么。", null, true);
+    appendMessage("preview", "示例：可以围绕图层、资产或流水线继续讨论。点击「附加上下文」明确关联当前页面。这里仅展示对话结构，未读取真实数据，也不会调用模型或执行任务。", null, true);
+    activeSession().messages.forEach((message) => appendMessage(message.role, message.text, message.context));
+    messages.scrollTop = messages.scrollHeight;
+  }
+  function renderSession() {
+    select.replaceChildren(...state.sessions.map((session) => new Option(`${session.title} · 本地`, session.id)));
+    select.value = state.active;
+    input.value = activeSession().draft;
+    renderAttachment();
+    renderMessages();
+  }
+  function setOpen(open, focus = false) {
+    // Move focus out before hiding controls, including the transcript scroll area.
+    if (!open && panel.contains(document.activeElement)) input.focus({ preventScroll: true });
+    state.open = open;
+    panel.hidden = !open;
+    document.body.classList.toggle("agent-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    const label = open ? "收起对话" : "展开对话";
+    toggle.querySelector("span").textContent = label;
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+    toggle.querySelector("b").textContent = open ? "↓" : "↑";
+    if (open) messages.scrollTop = messages.scrollHeight;
+    if (focus) input.focus({ preventScroll: true });
+    persist();
+  }
+
+  toggle.addEventListener("click", () => setOpen(!state.open, true));
+  byId("agent-collapse").addEventListener("click", () => setOpen(false, true));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.open && !event.isComposing) {
+      event.preventDefault();
+      setOpen(false);
+    }
+  });
+  input.addEventListener("input", () => { activeSession().draft = input.value; persist(); });
+  function removeAttachment() {
+    activeSession().attachment = null;
+    renderAttachment();
+    persist();
+    announce("已取消上下文附加，下一条消息不会携带页面上下文。");
+  }
+  attach.addEventListener("click", () => {
+    if (activeSession().attachment) { removeAttachment(); return; }
+    activeSession().attachment = { ...currentContext };
+    renderAttachment();
+    persist();
+    announce(`已附加：${currentContext.label}。可点击取消附加。`);
+  });
+  byId("agent-context-remove").addEventListener("click", () => {
+    // The remove button is hidden with its chip; return focus to a visible control.
+    attach.focus({ preventScroll: true });
+    removeAttachment();
+  });
+  select.addEventListener("change", () => { state.active = select.value; renderSession(); persist(); });
+  byId("agent-new-session").addEventListener("click", () => {
+    const session = newPreviewSession(state.nextSession++);
+    state.sessions.unshift(session);
+    state.active = session.id;
+    renderSession();
+    setOpen(true, true);
+    announce(`已新建本地${session.title}，没有连接模型。`);
+  });
+  byId("agent-collapsed-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) { input.focus(); announce("请输入消息后再发送。"); return; }
+    const session = activeSession();
+    const context = session.attachment ? { ...session.attachment } : null;
+    session.messages.push(
+      { role: "user", text, context },
+      { role: "preview", text: "本地演示提示：消息仅保存在此预览中，未发送给任何模型。不会查询数据、调用工具或执行操作。", context: null },
+    );
+    session.draft = "";
+    session.attachment = null;
+    input.value = "";
+    renderAttachment();
+    setOpen(true, true);
+    // Append only the new pair so the live log doesn't re-announce the history.
+    session.messages.slice(-2).forEach((message) => appendMessage(message.role, message.text, message.context));
+    messages.scrollTop = messages.scrollHeight;
+    announce("消息已加入本地预览；没有调用模型或执行操作。");
+  });
+  // Save before full-page navigation, even when a browser restores from bfcache.
+  window.addEventListener("pagehide", () => { activeSession().draft = input.value; persist(); });
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(AGENT_KEY) || "null");
+      if (validAgentState(stored)) Object.assign(state, migrateAgentPresentation(stored));
+    } catch { agentStorageAvailable = false; }
+    agentMemory = state;
+    renderSession();
+    setOpen(state.open);
+  });
+  renderSession();
+  setOpen(state.open);
 }
 
 /** The coverage globe, drawn as SVG so the mockup needs no WebGL or binary art.

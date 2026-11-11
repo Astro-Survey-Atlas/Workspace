@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="utf-8"><title>公开资源集 · Workspace HUD 设计稿</title>
-<link rel="stylesheet" href="shared.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>公开资源集 · Workspace HUD 设计稿</title>
+<link rel="stylesheet" href="shared.css?v=info-tips-20261110-5">
 </head>
 <body>
 <main class="cockpit left-only">
@@ -11,82 +11,102 @@
       <div class="ph"><b>◆</b>PUBLIC COVERAGE<span class="r">CATALOG</span></div>
       <div class="pb" style="padding-bottom:10px">
         <div class="kicker"><i></i>WORKSPACE</div>
-        <h1>公开资源集</h1>
-        <p class="sub">已公开巡天与望远镜数据产品的天空覆盖范围。不含图像、星表或光谱数据本身。</p>
-        <dl class="metrics">
-          <div><dt>AVAILABLE</dt><dd>48</dd></div>
-          <div><dt>DOWNLOADED</dt><dd>11</dd></div>
-          <div><dt>APPLIED</dt><dd>3</dd></div>
-          <div><dt>SELECTED</dt><dd>2</dd></div>
-          <div><dt>UPDATABLE</dt><dd>1</dd></div>
-          <div><dt>FAILED</dt><dd>0</dd></div>
-        </dl>
+        <h1>公开资源集<button type="button" class="info-button" aria-label="公开资源集说明" data-help="已公开巡天与望远镜数据产品的天空覆盖范围。不含图像、星表或光谱数据本身。目录收录的是覆盖几何，不是科学数据文件。">i</button></h1>
       </div>
       <div class="pb tight scroll" style="padding-top:0;flex:1;min-height:0;overflow-y:auto">
-        <div class="sect">覆盖质量<output>4</output></div>
-        <div class="rows">
-          <label class="row on" style="--c:#8592ff"><span class="cb">✓</span><i class="bar"></i><span><span class="nm">真实覆盖</span><span class="mt">31 · 可加载到天球</span></span></label>
-          <label class="row" style="--c:#ffc35c"><span class="cb"></span><i class="bar"></i><span><span class="nm">官方概览</span><span class="mt">9 · 仅大致范围</span></span></label>
-          <label class="row" style="--c:#8d90b8"><span class="cb"></span><i class="bar"></i><span><span class="nm">待补充几何</span><span class="mt">6</span></span></label>
-          <label class="row" style="--c:#8d90b8"><span class="cb"></span><i class="bar"></i><span><span class="nm">未收录</span><span class="mt">2</span></span></label>
-        </div>
-        <div class="sect" style="margin-top:8px">服务器状态<output>5</output></div>
-        <div class="rows">
-          <label class="row" style="--c:#8d90b8"><span class="cb"></span><i class="bar"></i><span><span class="nm">未下载</span><span class="mt">37</span></span></label>
-          <label class="row" style="--c:#ffc35c"><span class="cb"></span><i class="bar"></i><span><span class="nm">已下载</span><span class="mt">8</span></span></label>
-          <label class="row on" style="--c:#f01951"><span class="cb">✓</span><i class="bar"></i><span><span class="nm">已应用</span><span class="mt">3</span></span></label>
-          <label class="row" style="--c:#5be3a4"><span class="cb"></span><i class="bar"></i><span><span class="nm">可更新</span><span class="mt">1</span></span></label>
-        </div>
-        <div class="notice"><b>BOUNDARY</b>这里筛选的是覆盖几何，不是科学数据文件。</div>
+        <div class="sect">覆盖质量<button type="button" class="info-button" aria-label="覆盖质量统计说明" data-help="全目录占位统计，质量筛选尚未接入。服务器状态筛选位于右侧列表上方。">i</button><output>只读概览</output></div>
+        <dl class="metrics" aria-label="覆盖质量 · 只读占位统计">
+          <div><dt>真实覆盖</dt><dd>31</dd></div>
+          <div><dt>官方概览</dt><dd>9</dd></div>
+          <div><dt>待补充几何</dt><dd>6</dd></div>
+          <div><dt>未收录</dt><dd>2</dd></div>
+        </dl>
       </div>
     </section>
   </div>
 
   <div class="col">
     <section class="plate grow">
-      <div class="ph"><b>◆</b>PUBLIC SURVEY COVERAGE<span class="r">48 PACKAGES · 已应用 3</span></div>
+      <div class="ph"><b>◆</b>PUBLIC SURVEY COVERAGE<span class="r">48 PACKAGES · 目录占位</span></div>
       <div style="padding:0 14px 10px;display:flex;flex-direction:column;min-height:0;flex:1">
         <div class="search">
-          <label class="field"><i data-icon="search"></i>搜索名称、设施、波段、发布或产品</label>
-          <button class="iconbtn" title="同步公开巡天目录"><i data-icon="refresh"></i></button>
-          <button class="btn hot">应用到天球</button>
+          <label class="field" title="搜索仅为静态预览，尚未接入"><i data-icon="search"></i>搜索名称、设施、波段、发布或产品 · 预览</label>
+          <button class="iconbtn" title="静态预览：不执行目录同步" disabled><i data-icon="refresh"></i></button>
+          <button class="btn hot" title="静态预览：不执行应用或下载" disabled>应用到天球 · 预览</button>
+        </div>
+        <div class="package-filters" role="group" aria-label="筛选示例的服务器状态" aria-describedby="package-scope">
+          <button type="button" data-package-filter="all" aria-pressed="true" aria-controls="package-rows">全部</button>
+          <button type="button" data-package-filter="downloaded" aria-pressed="false" aria-controls="package-rows">已下载 <span>11</span></button>
+          <button type="button" data-package-filter="applied" aria-pressed="false" aria-controls="package-rows">已应用 <span>3</span></button>
+          <button type="button" data-package-filter="updatable" aria-pressed="false" aria-controls="package-rows">可更新 <span>1</span></button>
+          <button type="button" data-package-filter="failed" aria-pressed="false" aria-controls="package-rows" title="失败为 0，当前没有可筛选的示例" disabled>失败 <span>0</span></button>
+          <button type="button" class="info-button" aria-label="服务器状态筛选说明" data-help-id="package-scope" data-help="按钮数字为全目录占位统计，不随筛选变化；筛选仅作用于 9 条示例。「已下载」包含已应用、可更新。">i</button>
         </div>
         <div class="wide-wrap scroll">
           <table class="tbl">
             <thead><tr><th style="width:16px"></th><th>巡天 / 设施</th><th>发布 · 产品</th><th>波段</th><th>已收录覆盖</th><th>服务器状态</th><th></th></tr></thead>
-            <tbody>
-              <tr style="--c:#f01951"><td><span class="cbar"></span></td><td class="n">Euclid</td><td class="m">Q1 · MER catalog</td><td class="m">VIS / NISP</td>
+            <tbody id="package-rows">
+              <tr data-package-state="applied" style="--c:#f01951"><td><span class="cbar"></span></td><td class="n">Euclid</td><td class="m">Q1 · MER catalog</td><td class="m">VIS / NISP</td>
                 <td><span class="tag ok"><i></i>真实覆盖 · O8</span></td><td><span class="tag hot"><i></i>已应用</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#8592ff"><td><span class="cbar"></span></td><td class="n">DESI</td><td class="m">DR1 · Legacy survey coadd</td><td class="m">g r z</td>
+              <tr data-package-state="applied" style="--c:#8592ff"><td><span class="cbar"></span></td><td class="n">DESI</td><td class="m">DR1 · Legacy survey coadd</td><td class="m">g r z</td>
                 <td><span class="tag ok"><i></i>真实覆盖 · O6</span></td><td><span class="tag hot"><i></i>已应用</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#5be3a4"><td><span class="cbar"></span></td><td class="n">HSC</td><td class="m">PDR3 · Wide</td><td class="m">g r i z y</td>
+              <tr data-package-state="applied" style="--c:#5be3a4"><td><span class="cbar"></span></td><td class="n">HSC</td><td class="m">PDR3 · Wide</td><td class="m">g r i z y</td>
                 <td><span class="tag ok"><i></i>真实覆盖 · O6</span></td><td><span class="tag hot"><i></i>已应用</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#ffc35c"><td><span class="cbar"></span></td><td class="n">SDSS</td><td class="m">DR18 · MaNGA</td><td class="m">g r i</td>
+              <tr data-package-state="downloaded" style="--c:#ffc35c"><td><span class="cbar"></span></td><td class="n">SDSS</td><td class="m">DR18 · MaNGA</td><td class="m">g r i</td>
                 <td><span class="tag ok"><i></i>真实覆盖 · O7</span></td><td><span class="tag warn"><i></i>已下载</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#c78bff"><td><span class="cbar"></span></td><td class="n">2MASS</td><td class="m">6X · K band imaging</td><td class="m">Ks</td>
+              <tr data-package-state="updatable" style="--c:#c78bff"><td><span class="cbar"></span></td><td class="n">2MASS</td><td class="m">6X · K band imaging</td><td class="m">Ks</td>
                 <td><span class="tag ok"><i></i>真实覆盖 · O5</span></td><td><span class="tag ok"><i></i>可更新</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">CFHTLS</td><td class="m">Wide · r band imaging</td><td class="m">r</td>
+              <tr data-package-state="not-downloaded" style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">CFHTLS</td><td class="m">Wide · r band imaging</td><td class="m">r</td>
                 <td><span class="tag warn"><i></i>官方概览</span></td><td><span class="tag"><i></i>未下载</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">ACT</td><td class="m">DR5 · 90 GHz coverage</td><td class="m">90 GHz</td>
+              <tr data-package-state="not-downloaded" style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">ACT</td><td class="m">DR5 · 90 GHz coverage</td><td class="m">90 GHz</td>
                 <td><span class="tag warn"><i></i>官方概览</span></td><td><span class="tag"><i></i>未下载</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">SphereX</td><td class="m">QR2 · d6 coverage</td><td class="m">0.75–5 µm</td>
+              <tr data-package-state="not-downloaded" style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">SphereX</td><td class="m">QR2 · d6 coverage</td><td class="m">0.75–5 µm</td>
                 <td><span class="tag"><i></i>待补充几何</span></td><td><span class="tag"><i></i>未下载</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
-              <tr style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">iPHAS</td><td class="m">DR2 · i band imaging</td><td class="m">i</td>
+              <tr data-package-state="not-downloaded" style="--c:#8d90b8"><td><span class="cbar"></span></td><td class="n">iPHAS</td><td class="m">DR2 · i band imaging</td><td class="m">i</td>
                 <td><span class="tag"><i></i>待补充几何</span></td><td><span class="tag"><i></i>未下载</span></td><td style="text-align:right"><span class="btn sm">详情 ›</span></td></tr>
+              <tr id="package-empty" hidden><td colspan="7">当前示例没有此状态的资源；点击「全部」重置筛选。</td></tr>
             </tbody>
           </table>
         </div>
         <div class="foot" style="margin-top:8px;border-top:1px solid var(--line);padding:10px 0 0">
-          <span>应用后可前往「数据覆盖」查看 3D 天球</span><span>未下载的选择会先自动下载到当前服务器</span><b>显示 9 / 48 ›</b>
+          <span>应用与下载仅为静态预览，不发送请求</span><span id="package-result" role="status" aria-live="polite" aria-atomic="true">当前展示 9 / 9 条示例 · 全部</span>
         </div>
       </div>
     </section>
   </div>
 </main>
 <div class="mock-note">MOCKUP · 静态设计稿 · 未接入真实数据</div>
+<script>
+// Local-only filtering: catalogue counts are static; no downloads or API calls.
+(() => {
+  const buttons = [...document.querySelectorAll("[data-package-filter]")];
+  const rows = [...document.querySelectorAll("#package-rows > tr[data-package-state]")];
+  const empty = document.getElementById("package-empty");
+  const result = document.getElementById("package-result");
+  const labels = { all: "全部", downloaded: "已下载（含已应用、可更新）", applied: "已应用", updatable: "可更新", failed: "失败" };
+  function filterPackages(filter) {
+    let shown = 0;
+    rows.forEach((row) => {
+      const state = row.dataset.packageState;
+      const matches = filter === "all" || (filter === "downloaded"
+        ? ["downloaded", "applied", "updatable"].includes(state)
+        : state === filter);
+      row.hidden = !matches;
+      if (matches) shown += 1;
+    });
+    buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.packageFilter === filter)));
+    empty.hidden = shown !== 0;
+    result.textContent = `当前展示 ${shown} / ${rows.length} 条示例 · ${labels[filter]}`;
+  }
+  buttons.forEach((button) => button.addEventListener("click", () => {
+    if (!button.disabled) filterPackages(button.dataset.packageFilter);
+  }));
+  filterPackages("all");
+})();
+</script>
 <script type="module">
-import { applyChrome } from "./shared.js";
-import { topbar, icon } from "./shell.js";
+import { applyChrome } from "./shared.js?v=info-tips-20261110-5";
+import { topbar, icon } from "./shell.js?v=info-tips-20261110-5";
 document.body.insertAdjacentHTML("afterbegin", topbar("packages"));
 applyChrome("packages");
 document.querySelectorAll("[data-icon]").forEach((node) => { node.innerHTML = icon(node.dataset.icon); });

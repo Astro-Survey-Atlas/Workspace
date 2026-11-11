@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" data-theme="dark">
 <head>
-<meta charset="utf-8"><title>数据生产 · Workspace HUD 设计稿</title>
-<link rel="stylesheet" href="shared.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>数据生产 · Workspace HUD 设计稿</title>
+<link rel="stylesheet" href="shared.css?v=info-tips-20261110-5">
 <style>
 .track{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .track .step{grid-template-columns:34px 1fr;align-items:start;padding:11px 12px}
@@ -20,9 +20,8 @@
       <div class="ph"><b>◆</b>PRODUCTION<span class="r">WORKFLOW</span></div>
       <div class="pb" style="padding-bottom:10px">
         <div class="kicker"><i></i>WORKSPACE</div>
-        <h1>数据生产</h1>
-        <p class="sub">星表交叉匹配、人工筛选与 FITS cutout 在同一工作台中完成。</p>
-        <dl class="metrics">
+        <h1>数据生产<button type="button" class="info-button" aria-label="数据生产说明" data-help="星表交叉匹配、人工筛选与 FITS cutout 在同一工作台中完成。">i</button></h1>
+        <dl class="metrics" aria-label="执行状态 · 只读占位统计">
           <div><dt>RUNS</dt><dd>5</dd></div>
           <div><dt>ACTIVE</dt><dd>1</dd></div>
           <div><dt>DONE</dt><dd>3</dd></div>
@@ -115,8 +114,8 @@
 </main>
 <div class="mock-note">MOCKUP · 静态设计稿 · 未接入真实数据</div>
 <script type="module">
-import { applyChrome } from "./shared.js";
-import { topbar, icon } from "./shell.js";
+import { applyChrome } from "./shared.js?v=info-tips-20261110-5";
+import { topbar, icon } from "./shell.js?v=info-tips-20261110-5";
 document.body.insertAdjacentHTML("afterbegin", topbar("workflow"));
 applyChrome("workflow");
 document.querySelectorAll("[data-icon]").forEach((node) => { node.innerHTML = icon(node.dataset.icon); });
