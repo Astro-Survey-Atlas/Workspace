@@ -8,6 +8,7 @@ import type { AssetsRegionLookupResponse, AssetsRegionSpatialUnit } from "../../
 import type { WorkspaceDirectory } from "../../src/workspace-directories";
 
 import "./styles.css";
+import "./hud-workspace.css";
 import {
   workspaceApi,
   type AstroOverviewResponse,
@@ -80,6 +81,7 @@ import { summarizeCoverageEvidence, summarizeCoverageMatches, summarizeScanScope
 import { normalizeLayerOrder } from "@astro-survey-atlas/sky-globe";
 import { notifyWorkspace, notifyWorkspaceError } from "./notifications";
 import { CoverageLoader } from "./coverage-loader";
+import { setupHudHelp } from "./hud-help";
 
 type ViewMode = "catalog" | "packages" | "connectors" | "layers" | "workflow" | "system";
 
@@ -350,15 +352,10 @@ function renderSystemSummary(summary: SystemSummary): void {
     ["metric-five", "AGENT", "READY"],
   ];
   values.forEach(([valueId, label, value]) => { byId(`${valueId}-label`).textContent = label; byId(valueId).textContent = value; });
-  byId("system-provider-count").textContent = String(summary.providers);
-  byId("system-mcp-count").textContent = String(summary.servers);
-  byId("system-connected-count").textContent = String(summary.connected);
   byId("system-sidebar-provider-count").textContent = String(summary.providers);
   byId("system-sidebar-mcp-count").textContent = String(summary.servers);
   byId("system-sidebar-connected-count").textContent = String(summary.connected);
   byId("system-sidebar-state").textContent = summary.connected ? "ONLINE" : "READY";
-  byId("system-status-badge").textContent = summary.connected ? `${summary.connected} 已连接` : "READY";
-  byId("system-status-badge").dataset.status = summary.connected ? "ok" : "idle";
 }
 
 function actionButton(label: string, action: () => void): HTMLButtonElement {
@@ -514,11 +511,11 @@ const dataCatalogPanel = new DataCatalogPanel((error) => notifyWorkspaceError(er
 });
 function renderConnectorMetrics(metrics: ConnectorMetrics): void {
   const values: Array<[string, string, number]> = [
-    ["metric-one", "CONNECTORS", metrics.total],
-    ["metric-two", "S3 / OSS", metrics.s3],
-    ["metric-three", "LOCAL", metrics.local],
-    ["metric-four", "JDBC", metrics.jdbc],
-    ["metric-five", "SCANS", metrics.scans],
+    ["metric-one", "TOTAL", metrics.total],
+    ["metric-two", "READY", metrics.ready],
+    ["metric-three", "DRAFT", metrics.draft],
+    ["metric-four", "ERROR", metrics.error],
+    ["metric-five", "DISABLED", metrics.disabled],
   ];
   values.forEach(([valueId, label, value]) => {
     byId(`${valueId}-label`).textContent = label;
@@ -1425,11 +1422,11 @@ function renderLayerState(state: SurveyLayerState): void {
   const visibleSources = state.visibleSurveyIds.length + state.visibleAssetIds.length + state.visibleWorkspaceLayerKeys.length;
   byId("layer-visible-output").textContent = `${visibleSources} SOURCES · ${formatInteger(state.visibleCellCount)} CELLS`;
   renderRegionSceneLegend(state);
-  byId("legend-min").textContent = state.layoutMode === "layers" ? "图层内侧" : "1 SURVEY";
-  byId("legend-max").textContent = state.layoutMode === "layers" ? "图层外侧" : "MOST OVERLAP";
+  byId("legend-min").textContent = state.layoutMode === "layers" ? "INNER" : "1 SURVEY";
+  byId("legend-max").textContent = state.layoutMode === "layers" ? "OUTER" : "MOST OVERLAP";
   byId("scene-frame-label").textContent = "ICRS";
   byId("scene-mode-value").textContent = overlapModeActive ? "G · OVERLAP" : "PUBLIC + OWNED";
-  byId("scene-badge").textContent = overlapModeActive ? "天区重合" : state.selectedCellCount ? `${state.selectedCellCount} 个已选区块` : "天球概览";
+  byId("scene-badge").textContent = overlapModeActive ? "天区重合" : state.layoutMode === "layers" ? "数据覆盖" : "天球概览";
   byId("layer-selection-count").textContent = state.selectedCellCount ? `${state.selectedCellCount} CELLS` : "NO CELL";
   byId("object-status").textContent = `${formatInteger(state.occupiedCellCount)} COVERAGE CELLS`;
   const backButton = byId<HTMLButtonElement>("drill-back-button");
@@ -3961,11 +3958,14 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
   }
   if (nextMode === "layers" && !surveyFootprints) throw new Error("Survey footprint catalog is not configured");
   mode = nextMode;
+  document.querySelector<HTMLElement>(".workspace-shell")!.dataset.viewMode = mode;
   if (nextMode !== "connectors") connectorPanel.deactivate();
   destroyViewer();
   // Coverage uses four semantic metrics and hides the fifth slot. Restore the
   // slot before switching to any other view so its metrics remain visible.
   byId("metric-five").parentElement?.removeAttribute("hidden");
+  byId("metric-grid").removeAttribute("hidden");
+  byId("dataset-state").parentElement?.removeAttribute("hidden");
   setActiveButtons("[data-mode]", (button) => button.dataset.mode === mode);
   byId("catalog-controls").hidden = mode !== "catalog";
   byId("resource-package-controls").hidden = mode !== "packages";
@@ -4001,21 +4001,12 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     byId("panel-kicker").textContent = "USER ASSETS";
     byId("panel-dataset-name").textContent = "用户资产";
     byId("dataset-state").textContent = "当前工作区的用户资产已加载";
-    byId("metric-one-label").textContent = "USER ASSETS";
-    byId("metric-two-label").textContent = "READY";
-    byId("metric-three-label").textContent = "FILTERED";
-    byId("metric-four-label").textContent = "SOURCE";
-    byId("metric-four").textContent = "USER";
-    byId("metric-five-label").textContent = "STORAGE";
-    byId("metric-five").textContent = "METADATA";
-    byId("render-status").textContent = "USER ASSET REGISTRY";
-    byId("object-status").textContent = "NO RAW DATA COPIED";
+    // Catalog statistics live once, in the stage summary; the left rail grid
+    // and its constant SOURCE/STORAGE tiles are hidden in this mode.
+    byId("metric-grid").setAttribute("hidden", "true");
+    byId("dataset-state").parentElement?.setAttribute("hidden", "true");
     loadingIndicator.classList.remove("visible");
     await dataCatalogPanel.activate(surveyCards, localSurveyRecordsById);
-    const userAssetCount = (dataCatalogPanel.debugState().catalogAssetCount as number | undefined) ?? 0;
-    byId("metric-one").textContent = String(userAssetCount);
-    byId("metric-two").textContent = byId("catalog-ready-count").textContent ?? "0";
-    byId("metric-three").textContent = byId("catalog-count").textContent?.split(" /")[0] ?? String(userAssetCount);
     return;
   }
 
@@ -4037,16 +4028,21 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
       console.warn("Public resource catalog is unavailable", error);
     }
     byId("dataset-state").textContent = publicCatalogUnavailable ? "公开目录不可用，可先同步 Assets catalog" : "公开巡天与望远镜覆盖目录已加载";
-    byId("metric-one-label").textContent = "PACKAGES";
-    byId("metric-one").textContent = String(records.length);
-    byId("metric-two-label").textContent = "INSTALLED";
-    byId("metric-two").textContent = String(records.filter((record) => record.installedVersion).length);
-    byId("metric-three-label").textContent = "ACTIVE";
-    byId("metric-three").textContent = String(records.filter((record) => record.active).length);
+    // Coverage quality from the catalog itself; install/active counts live in the state filter buttons.
+    const loadableCount = records.filter((record) => (record.installedVersion ? record.availableReleaseIds : record.releases).length > 0).length;
+    const pendingGeometryCount = records.filter((record) => !(record.installedVersion ? record.availableReleaseIds : record.releases).length && record.coverageAuthorities.length > 0).length;
+    byId("metric-one-label").textContent = "可加载覆盖";
+    byId("metric-one").textContent = String(loadableCount);
+    byId("metric-two-label").textContent = "待补充几何";
+    byId("metric-two").textContent = String(pendingGeometryCount);
+    byId("metric-three-label").textContent = "未收录";
+    byId("metric-three").textContent = String(records.length - loadableCount - pendingGeometryCount);
     byId("metric-four-label").textContent = "ACTIVE SURVEYS";
     byId("metric-four").textContent = String(new Set(surveyFootprints?.footprints.map((footprint) => footprint.surveyId) ?? []).size);
-    byId("metric-five-label").textContent = "ACTIVE PRODUCTS";
-    byId("metric-five").textContent = String(surveyFootprints?.footprints.length ?? 0);
+    // Active product count is already shown once as the COVERAGE SOURCES status line.
+    byId("metric-five-label").textContent = "";
+    byId("metric-five").textContent = "";
+    byId("metric-five").parentElement?.setAttribute("hidden", "true");
     byId("render-status").textContent = "PUBLIC SURVEY COVERAGE";
     byId("object-status").textContent = `${surveyFootprints?.footprints.length ?? 0} COVERAGE SOURCES`;
     loadingIndicator.classList.remove("visible");
@@ -4060,16 +4056,16 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     byId("panel-kicker").textContent = "CONNECTOR REGISTRY";
     byId("panel-dataset-name").textContent = "连接器配置";
     byId("dataset-state").textContent = "连接 S3 / OSS / JDBC 提交扫描";
-    byId("metric-one-label").textContent = "CONNECTORS";
+    byId("metric-one-label").textContent = "TOTAL";
     byId("metric-one").textContent = "--";
-    byId("metric-two-label").textContent = "S3 / OSS";
+    byId("metric-two-label").textContent = "READY";
     byId("metric-two").textContent = "--";
-    byId("metric-three-label").textContent = "LOCAL";
+    byId("metric-three-label").textContent = "DRAFT";
     byId("metric-three").textContent = "--";
-    byId("metric-four-label").textContent = "JDBC";
+    byId("metric-four-label").textContent = "ERROR";
     byId("metric-four").textContent = "--";
-    byId("metric-five-label").textContent = "SCANS";
-    byId("metric-five").textContent = "0";
+    byId("metric-five-label").textContent = "DISABLED";
+    byId("metric-five").textContent = "--";
     byId("render-status").textContent = "CONNECTOR REGISTRY";
     byId("object-status").textContent = "NO CONNECTION TESTS";
     loadingIndicator.classList.remove("visible");
@@ -4087,7 +4083,7 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
       productionPanel.deactivate();
       byId("inspector-kicker").textContent = "WORKFLOW RUN";
       byId("dataset-state").textContent = "星表 Workflow 与人工筛选记录";
-      byId("metric-one-label").textContent = "STEPS";
+      byId("metric-one-label").textContent = "DONE RUNS";
       byId("metric-one").textContent = "--";
       byId("metric-two-label").textContent = "EUCLID ROWS";
       byId("metric-two").textContent = "--";
@@ -4161,8 +4157,6 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     byId("scene-mode-label").textContent = "DATA COVERAGE";
     byId("scene-mode-value").textContent = "PUBLIC + OWNED";
     byId("scene-badge").textContent = "数据覆盖";
-    byId("legend-min").textContent = "公开覆盖";
-    byId("legend-max").textContent = "项目资产";
     byId("object-status").textContent = `${surveyFootprints?.footprints.length ?? 0} COVERAGE SOURCES`;
      layerViewer = new SurveyLayerViewer(targetCanvas, surveyFootprints!, publicSurveyCards, renderSurveySelection, renderSurveyHover, renderSurveyInspection, renderSurveyContextMenu, renderLayerState, renderSurveyObjectPoint, renderOverlapComponent, {
       sourceIdForFootprint: publicSourceIdForFootprint,
@@ -4270,6 +4264,7 @@ function setupStatusHelp(): void {
 }
 
 setupStatusHelp();
+setupHudHelp();
 setupCoverageLocatorTooltip(byId("inspector-content"));
 byId<HTMLButtonElement>("reset-button").addEventListener("click", () => {
   if (mode === "layers") {

@@ -15,6 +15,10 @@ export interface ConnectorMetrics {
   local: number;
   jdbc: number;
   scans: number;
+  ready: number;
+  draft: number;
+  error: number;
+  disabled: number;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -37,10 +41,25 @@ type ConnectorView = "list" | "history" | "statistics";
 
 function connectorLocation(record: ConnectorPublicRecord): string { return record.displayPath; }
 
+type EffectiveStatus = "ready" | "draft" | "error" | "disabled";
+
+/** Single source of truth for list pills, filters and counts: the latest check wins over the stored status. */
+function effectiveStatus(record: ConnectorPublicRecord): EffectiveStatus {
+  return record.lastCheck?.status === "ok" ? "ready" : record.lastCheck?.status === "failed" ? "error" : record.status;
+}
+
+function formatCheckTime(value: string | undefined): string {
+  if (!value) return "--";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "--";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function statusPill(record: ConnectorPublicRecord): HTMLSpanElement {
   const status = document.createElement("span");
   status.className = "connector-status";
-  status.dataset.status = record.lastCheck?.status === "ok" ? "ready" : record.lastCheck?.status === "failed" ? "disabled" : record.status;
+  status.dataset.status = effectiveStatus(record);
   status.textContent = record.lastCheck?.status === "ok" ? "连接正常" : record.lastCheck?.status === "failed" ? "检测失败" : STATUS_LABELS[record.status];
   return status;
 }
@@ -251,7 +270,7 @@ export class ConnectorPanel {
     const facetCount = document.getElementById("connector-filter-count");
     byId("connector-count").textContent = String(this.#records.length);
     byId("connector-draft-count").textContent = String(this.#records.filter((record) => record.status === "draft").length);
-    byId("connector-ready-count").textContent = String(this.#records.filter((record) => record.status === "ready" || record.lastCheck?.status === "ok").length);
+    byId("connector-ready-count").textContent = String(this.#records.filter((record) => effectiveStatus(record) === "ready").length);
     if (this.#view === "statistics") {
       if (facetCount) facetCount.textContent = `${this.#records.length} 个 Connector`;
       this.#renderStatistics(); return;
@@ -283,8 +302,13 @@ export class ConnectorPanel {
       const note = document.createElement("small"); note.textContent = record.description;
       identity.append(name, note);
       const location = document.createElement("span"); location.className = "connector-location"; location.textContent = connectorLocation(record); location.title = connectorLocation(record);
-      const kind = document.createElement("span"); kind.textContent = KIND_LABELS[record.kind];
-      row.append(identity, location, kind, statusPill(record));
+      row.title = record.description || record.name;
+      const kind = document.createElement("span"); kind.className = "connector-kind"; kind.dataset.kind = record.kind; kind.textContent = KIND_LABELS[record.kind];
+      const scope = document.createElement("span"); scope.className = "connector-scope";
+      scope.textContent = record.surveyId || record.releaseId ? `${record.surveyId ?? "--"} · ${record.releaseId ?? "--"}` : "--";
+      const checked = document.createElement("span"); checked.className = "connector-checked"; checked.textContent = formatCheckTime(record.lastCheck?.checkedAt);
+      if (record.lastCheck?.summary) checked.title = record.lastCheck.summary;
+      row.append(identity, location, kind, statusPill(record), scope, checked);
       return row;
     }));
     const empty = byId("connector-empty");
@@ -325,21 +349,24 @@ export class ConnectorPanel {
     if (!this.#active || this.#view !== "statistics") return;
     const view = this.#statistics;
     const status = byId("connector-statistics-status");
-    if (!view) { status.textContent = "正在读取已保存的统计快照…"; return; }
+    if (!view) { status.hidden = false; status.textContent = "正在读取已保存的统计快照…"; return; }
     const refresh = view.refresh;
+    status.hidden = !(refresh?.status === "running" || refresh?.status === "partial" || refresh?.status === "failed" || refresh?.status === "succeeded");
+    status.title = "显示最近一次手动统计和成功扫描快照。";
     status.textContent = refresh?.status === "running" ? `${refresh.phase} · ${refresh.processedFiles.toLocaleString()} 个文件 · ${refresh.completedConnectors}/${refresh.totalConnectors} 个 Connector` : refresh?.status === "partial" ? `${refresh.phase} · ${refresh.errors.length} 个来源需要检查` : refresh?.status === "failed" ? refresh.phase : refresh?.status === "succeeded" ? `${refresh.phase} · ${new Date(refresh.updatedAt).toLocaleString()}` : "显示最近一次手动统计和成功扫描快照。";
     const summary = byId("connector-statistics-summary");
     const metrics: Array<[string, string, string]> = [
       ["可访问数据总量", formatDataBytes(view.accessible), formatDataFiles(view.accessible)],
       ["当前已扫描数据量", formatDataBytes(view.scanned), formatDataFiles(view.scanned)],
-      ["累计扫描数据量", formatDataBytes(view.cumulativeScanned), `${formatDataFiles(view.cumulativeScanned)} · 按源文件大小累计，重试不重复计数`],
-      ["Connector", `${view.connectorCount} 个`, `${view.assetCount} 个用户资产`],
+      ["累计扫描数据量", formatDataBytes(view.cumulativeScanned), `${formatDataFiles(view.cumulativeScanned)}`],
+      ["用户资产", `${view.assetCount} 个`, `关联 ${view.connectorCount} 个 Connector`],
     ];
     summary.replaceChildren(...metrics.map(([label, count, bytes]) => {
       const item = document.createElement("article"); item.className = "connector-statistic-metric";
       const title = document.createElement("span"); title.textContent = label;
       const main = document.createElement("strong"); main.textContent = count;
       const detail = document.createElement("small"); detail.textContent = bytes;
+      if (label === "累计扫描数据量") item.title = "按源文件大小累计，重试不重复计数";
       item.append(title, main, detail); return item;
     }));
     const list = byId("connector-statistics-list");
@@ -360,6 +387,10 @@ export class ConnectorPanel {
       local: this.#records.filter((record) => record.kind === "local").length,
       jdbc: this.#records.filter((record) => record.kind === "jdbc").length,
       scans: runs.length,
+      ready: this.#records.filter((record) => effectiveStatus(record) === "ready").length,
+      draft: this.#records.filter((record) => effectiveStatus(record) === "draft").length,
+      error: this.#records.filter((record) => effectiveStatus(record) === "error").length,
+      disabled: this.#records.filter((record) => effectiveStatus(record) === "disabled").length,
     });
   }
 
@@ -463,7 +494,7 @@ export class ConnectorPanel {
     const survey = byId<HTMLSelectElement>("connector-survey-filter").value;
     return this.#records.filter((record) => {
       if (kind !== "all" && record.kind !== kind) return false;
-      if (status !== "all" && record.status !== status) return false;
+      if (status !== "all" && effectiveStatus(record) !== status) return false;
       if (survey !== "all" && (survey === "unassigned" ? Boolean(record.surveyId) : record.surveyId !== survey)) return false;
       if (!query) return true;
       const config = Object.entries(record.config)
@@ -597,6 +628,8 @@ export class ConnectorPanel {
     const paused = this.#capabilities.scanning?.paused;
     const button = byId<HTMLButtonElement>("scanning-control");
     button.textContent = paused ? "扫描已暂停 · 恢复扫描" : "暂停所有扫描";
+    const notice = document.getElementById("connector-scanning-notice");
+    if (notice) { notice.hidden = !paused; notice.textContent = paused ? "[SCANNING] 扫描已暂停；扫描记录只读，执行扫描不可用。" : ""; }
     button.title = paused ? "恢复任务接收；单独暂停的任务仍需手动恢复" : "停止接收任务，并在文件批次之间暂停执行";
   }
 

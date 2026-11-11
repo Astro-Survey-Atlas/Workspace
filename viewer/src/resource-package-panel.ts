@@ -25,6 +25,15 @@ const STATUS_LABELS: Record<PublicResourcePackage["status"], string> = {
   update_available: "可更新",
 };
 
+const STATE_FILTERS = [
+  ["all", "全部"],
+  ["installed", "已下载"],
+  ["active", "已应用"],
+  ["update_available", "可更新"],
+  ["failed", "失败"],
+] as const;
+type ResourceStateFilter = (typeof STATE_FILTERS)[number][0];
+
 const FILTERS: Array<[keyof Pick<PublicResourcePackage, "modalities" | "wavelengths" | "productTypes" | "coverageAuthorities">, string]> = [
   ["modalities", "观测类型"],
   ["wavelengths", "波段"],
@@ -61,6 +70,7 @@ export class ResourcePackagePanel {
   #selectedId: string | null = null;
   #jobs = new Map<string, ResourcePackageJob>();
   #filters = new Map<string, Set<string>>();
+  #stateFilter: ResourceStateFilter = "all";
   #search = "";
   #busy = false;
   #active = false;
@@ -89,8 +99,19 @@ export class ResourcePackagePanel {
     });
     byId<HTMLButtonElement>("resource-package-filter-clear").addEventListener("click", () => {
       this.#filters.clear();
+      this.#stateFilter = "all";
+      this.#search = "";
+      byId<HTMLInputElement>("resource-package-search").value = "";
       this.#renderFilters();
       this.#render();
+    });
+    byId("resource-package-state-filters").querySelectorAll<HTMLButtonElement>("[data-resource-state]").forEach((button) => {
+      const state = STATE_FILTERS.find(([value]) => value === button.dataset.resourceState)?.[0];
+      if (!state) return;
+      button.addEventListener("click", () => {
+        this.#stateFilter = state;
+        this.#render();
+      });
     });
     byId<HTMLButtonElement>("resource-package-apply").addEventListener("click", () => {
       void this.#applySelection().catch((error) => {
@@ -251,8 +272,34 @@ export class ResourcePackagePanel {
     }));
   }
 
+  #matchesState(record: PublicResourcePackage, state: ResourceStateFilter): boolean {
+    if (state === "installed") return Boolean(record.installedVersion);
+    if (state === "active") return record.active;
+    if (state === "update_available") return record.status === "update_available";
+    if (state === "failed") return this.#jobs.get(record.id)?.status === "failed";
+    return true;
+  }
+
+  #renderStateFilters(visibleCount: number): void {
+    const container = byId("resource-package-state-filters");
+    for (const [state, label] of STATE_FILTERS) {
+      const count = this.#records.filter((record) => this.#matchesState(record, state)).length;
+      const button = container.querySelector<HTMLButtonElement>(`[data-resource-state="${state}"]`);
+      if (!button) continue;
+      button.setAttribute("aria-pressed", String(this.#stateFilter === state));
+      button.setAttribute("aria-label", `筛选${label}资源：${count} 个`);
+      button.querySelector("output")!.textContent = String(count);
+      // A failed filter with no failed jobs is inert, but stays usable while selected so it can be switched away from.
+      const inert = state === "failed" && count === 0 && this.#stateFilter !== "failed";
+      button.disabled = inert;
+      if (inert) button.title = "当前没有失败任务"; else button.removeAttribute("title");
+    }
+    byId("resource-package-visible-count").textContent = `显示 ${visibleCount} / ${this.#records.length}`;
+  }
+
   #visibleRecords(): PublicResourcePackage[] {
     const filtered = this.#records.filter((record) => {
+      if (!this.#matchesState(record, this.#stateFilter)) return false;
       const publicReleaseSearch = (record.publicReleases ?? []).flatMap((release) => [release.id, release.label, ...release.products.map((product) => product.name)]);
       const searchable = [record.name, record.description, record.surveyId, ...record.modalities, ...record.wavelengths, ...record.productTypes, ...record.facilities, ...record.releases, ...publicReleaseSearch].join(" ").toLocaleLowerCase();
       if (this.#search && !searchable.includes(this.#search)) return false;
@@ -291,9 +338,13 @@ export class ResourcePackagePanel {
       list.before(notice);
     }
     notice.hidden = !this.#catalogStatus?.stale && !this.#catalogUnavailableReason;
+    notice.className = "resource-package-notice";
     notice.textContent = this.#catalogStatus?.stale
-      ? `最新同步失败；显示最后成功缓存，未回退版本。${this.#catalogStatus.lastSyncError ?? ""}`
+      ? "最新同步失败；显示最后成功缓存，未回退版本"
       : this.#catalogUnavailableReason;
+    notice.title = this.#catalogStatus?.stale
+      ? `最新同步失败；显示最后成功缓存，未回退版本。${this.#catalogStatus.lastSyncError ?? ""}`
+      : this.#catalogUnavailableReason ?? "";
     const groups: Array<{ key: string; label: string; records: PublicResourcePackage[] }> = [
       { key: "active", label: "已应用到天球", records: [] },
       { key: "installed", label: "已下载，尚未应用", records: [] },
@@ -373,24 +424,7 @@ export class ResourcePackagePanel {
       const identity = document.createElement("div");
       const heading = document.createElement("strong"); heading.textContent = record.name;
       const description = document.createElement("p"); description.textContent = record.description;
-      const tags = document.createElement("div");
-      tags.className = "resource-package-tags";
-      const tagGroups: Array<[string, string[]]> = [
-        ["modality", record.modalities],
-        ["wavelength", record.wavelengths],
-        ["product", record.productTypes],
-        ["authority", record.coverageAuthorities],
-      ];
-      for (const [kind, values] of tagGroups) {
-        for (const value of values) {
-          const tag = document.createElement("span");
-          tag.className = "resource-package-tag";
-          tag.dataset.tagKind = kind;
-          tag.textContent = value;
-          tags.append(tag);
-        }
-      }
-      identity.append(heading, description, tags);
+      identity.append(heading, description);
 
       const version = document.createElement("span");
       version.className = "resource-package-version";
@@ -398,7 +432,25 @@ export class ResourcePackagePanel {
       const releaseSummary = publicReleaseCount === available.length
         ? `${publicReleaseCount} 个公开版本`
         : `${publicReleaseCount} 个公开版本 · ${available.length} 个可应用`;
-      version.textContent = `${releaseSummary} · ${bytes(record.sizeBytes)}`;
+      version.textContent = releaseSummary;
+      if (record.productTypes.length) {
+        const products = document.createElement("small");
+        products.textContent = record.productTypes.join(" · ");
+        version.append(products);
+      }
+      version.title = `${releaseSummary} · ${bytes(record.sizeBytes)}`;
+
+      const bands = document.createElement("span");
+      bands.className = "resource-package-bands";
+      bands.textContent = record.wavelengths.join(" · ") || "--";
+      bands.title = record.wavelengths.join("、");
+
+      const coverage = document.createElement("span");
+      coverage.className = "resource-package-tag resource-package-coverage";
+      const coverageState = available.length > 0 ? "loadable" : record.coverageAuthorities.length ? "pending" : "missing";
+      coverage.dataset.coverage = coverageState;
+      coverage.textContent = coverageState === "loadable" ? "可加载" : coverageState === "pending" ? "待补充几何" : "未收录";
+      if (record.coverageAuthorities.length) coverage.title = `覆盖来源：${record.coverageAuthorities.join("、")}`;
 
       const status = document.createElement("span");
       status.className = "resource-package-status";
@@ -420,7 +472,7 @@ export class ResourcePackagePanel {
         progress.setAttribute("aria-valuemax", "100");
         if (determinate) progress.setAttribute("aria-valuenow", String(Math.round(percent)));
       }
-      row.append(toggle, identity, version, status, progress);
+      row.append(toggle, identity, version, bands, coverage, status, progress);
       return row;
       }));
       return [section];
@@ -429,18 +481,27 @@ export class ResourcePackagePanel {
 
     const selectedPackages = this.#draftReleases.size;
     const dirtyPackages = this.#records.filter((record) => this.#packageIsDirty(record.id)).length;
-    const activeFilterCount = [...this.#filters.values()].reduce((total, values) => total + values.size, 0);
+    const activeFilterCount = [...this.#filters.values()].reduce((total, values) => total + values.size, 0)
+      + Number(this.#stateFilter !== "all") + Number(Boolean(this.#search));
+    this.#renderStateFilters(visible.length);
     byId("resource-package-count").textContent = String(this.#records.length);
     byId("resource-package-installed-count").textContent = String(this.#records.filter((record) => record.installedVersion).length);
     byId("resource-package-active-count").textContent = String(this.#records.filter((record) => record.active).length);
     byId("resource-package-selected-count").textContent = String(selectedPackages);
-     byId("resource-package-filter-summary").textContent = activeFilterCount ? `已选 ${activeFilterCount} 个筛选条件` : "全部公开资源";
+    byId("resource-package-filter-summary").textContent = activeFilterCount ? `${activeFilterCount} 个筛选条件` : "全部公开资源";
     byId<HTMLButtonElement>("resource-package-filter-clear").disabled = activeFilterCount === 0;
     const apply = byId<HTMLButtonElement>("resource-package-apply");
     const pendingUpdates = this.#records.some((record) => record.status === "update_available");
     apply.disabled = this.#busy || (dirtyPackages === 0 && !pendingUpdates);
     apply.querySelector("span")!.textContent = this.#busy ? "处理中…" : pendingUpdates ? "更新并应用到天球" : "应用到天球";
-    byId("resource-package-empty").hidden = visible.length > 0;
+    const empty = byId("resource-package-empty");
+    empty.hidden = visible.length > 0;
+    empty.textContent = this.#catalogUnavailableReason
+      ? "公开资源目录暂不可用，请同步目录后重试。"
+      : !this.#records.length ? "公开资源目录为空，请先同步目录。"
+      : this.#stateFilter === "failed" && !this.#records.some((record) => this.#matchesState(record, "failed"))
+        ? "当前会话暂无服务器已确认失败的下载任务。"
+        : "没有符合当前状态、搜索与维度筛选条件的公开覆盖资源；可清除筛选查看全部。";
   }
 
   #packageIsDirty(packageId: string): boolean {

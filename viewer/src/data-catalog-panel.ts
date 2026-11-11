@@ -53,7 +53,9 @@ export class DataCatalogPanel {
   #surveyRecords = new Map<string, SurveyRecord>();
   #selectedId: string | null = null;
   #detailEditing: DetailSection = null;
+  #detailOpen = false;
   #active = false;
+  #loadGeneration = 0;
   #scanInspection: LocalCsvInspection | null = null;
   #scanConnectorId: string | null = null;
   #statistics?: DataStatisticsView;
@@ -68,6 +70,16 @@ export class DataCatalogPanel {
       if ((event.target as HTMLElement).closest("input,textarea,select,[contenteditable='true']")) return;
       const asset = this.#assets.find((candidate) => candidate.id === this.#selectedId);
       if (asset) showContextMenu(event, this.#contextMenuActions(asset));
+    });
+    byId("inspector-close").addEventListener("click", () => {
+      if (this.#active && this.#detailOpen) this.#closeDetail();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (!this.#active || !this.#detailOpen || event.key !== "Escape" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.#closeDetail();
     });
     byId<HTMLInputElement>("catalog-search").addEventListener("input", () => this.#render());
     byId<HTMLSelectElement>("catalog-kind-filter").addEventListener("change", () => this.#render());
@@ -89,12 +101,18 @@ export class DataCatalogPanel {
 
   async activate(surveys: SurveyCard[], records: Map<string, SurveyRecord>): Promise<void> {
     this.#active = true;
+    document.querySelector(".workspace-shell")?.classList.add("catalog-mode");
+    const generation = ++this.#loadGeneration;
     await this.refreshSurveys();
-    [this.#assets, this.#connectors, this.#tags, this.#statistics] = await Promise.all([
+    const [assets, connectors, tags, statistics] = await Promise.all([
       this.#loadUserAssets(), workspaceApi.connectors(), workspaceApi.tags(), workspaceApi.dataStatistics().catch(() => undefined),
     ]);
+    if (!this.#active || generation !== this.#loadGeneration) return;
+    this.#assets = assets;
+    this.#connectors = connectors;
+    this.#tags = tags;
+    this.#statistics = statistics;
     this.#renderCreateConnectors();
-    if (!this.#selectedId || !this.#assets.some((asset) => asset.id === this.#selectedId)) this.#selectedId = this.#assets[0]?.id ?? null;
     this.#render();
   }
 
@@ -103,10 +121,41 @@ export class DataCatalogPanel {
     await this.activate(this.#surveys, this.#surveyRecords);
   }
 
-  deactivate(): void { this.#active = false; }
+  deactivate(): void {
+    if (!this.#active) return;
+    this.#closeDetail(false);
+    this.#active = false;
+    this.#loadGeneration += 1;
+    document.querySelector(".workspace-shell")?.classList.remove("catalog-mode", "catalog-detail-open");
+    byId("inspector-content").classList.remove("catalog-inspector-content");
+  }
 
   debugState(): Record<string, unknown> {
-    return { catalogAssetCount: this.#assets.length, selectedCatalogAssetId: this.#selectedId };
+    return { catalogAssetCount: this.#assets.length, selectedCatalogAssetId: this.#selectedId, catalogDetailOpen: this.#detailOpen };
+  }
+
+  #openDetail(): void {
+    if (!this.#active) return;
+    this.#detailOpen = true;
+    document.querySelector(".workspace-shell")?.classList.add("catalog-detail-open");
+    byId("inspector-panel").classList.toggle("mobile-open", window.innerWidth <= 1040);
+    this.#render();
+    if (!this.#detailOpen) return;
+    const editor = this.#detailEditing ? byId("inspector-content").querySelector<HTMLElement>("input, textarea, select") : null;
+    (editor ?? byId("inspector-close")).focus({ preventScroll: true });
+  }
+
+  #closeDetail(restoreFocus = true): void {
+    this.#detailOpen = false;
+    this.#detailEditing = null;
+    document.querySelector(".workspace-shell")?.classList.remove("catalog-detail-open");
+    byId("inspector-panel").classList.remove("mobile-open");
+    const rows = [...byId("catalog-asset-list").querySelectorAll<HTMLButtonElement>(".catalog-row")];
+    rows.forEach((row) => row.setAttribute("aria-expanded", "false"));
+    if (restoreFocus) {
+      const row = rows.find((candidate) => candidate.dataset.assetId === this.#selectedId);
+      (row ?? byId("catalog-search")).focus({ preventScroll: true });
+    }
   }
 
   startNew(surveyId?: string): void {
@@ -114,10 +163,10 @@ export class DataCatalogPanel {
   }
 
   editAsset(assetId: string, section: Exclude<DetailSection, null>): void {
-    if (!this.#assets.some((candidate) => candidate.id === assetId)) return;
+    if (!this.#active || !this.#assets.some((candidate) => candidate.id === assetId)) return;
     this.#selectedId = assetId;
     this.#detailEditing = section;
-    this.#render();
+    this.#openDetail();
   }
 
   removeAsset(assetId: string): Promise<void> {
@@ -258,57 +307,79 @@ export class DataCatalogPanel {
   #render(): void {
     if (!this.#active) return;
     const assets = this.#filteredAssets();
-    if (!assets.some((asset) => asset.id === this.#selectedId)) {
-      this.#selectedId = assets[0]?.id ?? null;
-      this.#detailEditing = null;
-    }
     const list = byId("catalog-asset-list");
+    const focusedRow = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>(".catalog-row") : null;
+    const focusedAssetId = focusedRow && list.contains(focusedRow) ? focusedRow.dataset.assetId : undefined;
+    let restoreListFocus = false;
+    if (this.#selectedId && !assets.some((asset) => asset.id === this.#selectedId)) {
+      restoreListFocus = this.#detailOpen && byId("inspector-panel").contains(document.activeElement);
+      this.#closeDetail(false);
+      this.#selectedId = null;
+    }
     list.replaceChildren(...assets.map((asset) => {
       const row = document.createElement("button");
       row.type = "button";
       row.className = "catalog-row";
       row.dataset.assetId = asset.id;
       row.classList.toggle("selected", asset.id === this.#selectedId);
+      row.setAttribute("aria-controls", "inspector-panel");
+      row.setAttribute("aria-expanded", String(this.#detailOpen && asset.id === this.#selectedId));
       row.addEventListener("click", () => {
         this.#selectedId = asset.id;
         this.#detailEditing = null;
-        this.#render();
-        if (window.innerWidth <= 1040) byId("inspector-panel").classList.add("mobile-open");
+        this.#openDetail();
       });
       row.addEventListener("contextmenu", (event) => {
+        if (this.#selectedId !== asset.id) this.#closeDetail(false);
         this.#selectedId = asset.id;
         this.#detailEditing = null;
         this.#render();
         showContextMenu(event, this.#contextMenuActions(asset));
       });
       const identity = document.createElement("span");
+      identity.className = "catalog-row-identity";
       const name = document.createElement("strong");
+      name.className = "catalog-row-name";
       name.textContent = asset.name;
+      name.title = asset.name;
       const product = document.createElement("small");
-      const statistics = this.#statistics?.assets.find(entry => entry.assetId === asset.id);
+      product.className = "catalog-row-product";
       product.textContent = `${asset.product} · ${this.#tagText((asset.tags ?? asset.modalities).slice(0, 3)) || "未标注 Tag"}`;
-      const sizes = document.createElement("small");
-      sizes.className = "catalog-row-statistics";
-      sizes.textContent = `资产 ${formatDataBytes(statistics?.size)} · Connector ${formatDataBytes(statistics?.connectorTotal)}`;
-      identity.append(name, product, sizes);
-      const survey = document.createElement("span");
-      survey.className = "catalog-row-survey";
-      survey.textContent = this.#surveyName(this.#effectiveSurveyId(asset));
+      product.title = product.textContent;
+      const survey = document.createElement("small");
+      survey.className = "catalog-row-survey asset-survey";
+      survey.textContent = `${this.#surveyName(this.#effectiveSurveyId(asset))} · ${this.#effectiveReleaseId(asset)}`;
+      survey.title = survey.textContent;
+      identity.append(name, survey, product);
       const kind = document.createElement("span");
-      kind.className = "catalog-kind";
+      kind.className = "catalog-kind tag";
       kind.textContent = asset.kind.toUpperCase();
       const status = document.createElement("span");
-      status.className = "catalog-status";
+      status.className = "catalog-status tag";
       status.dataset.status = asset.projectState;
       status.textContent = projectStatesLabel(asset);
-      row.append(identity, survey, kind, status);
+      row.append(identity, kind, status);
       return row;
     }));
     byId("catalog-empty").hidden = assets.length > 0;
     byId("catalog-count").textContent = `${assets.length} / ${this.#assets.length}`;
+    const readyCount = this.#assets.filter((asset) => asset.status === "ready").length;
+    const stateCount = (state: string) => this.#assets.filter((asset) => (asset.projectStates?.length ? asset.projectStates : [asset.projectState]).includes(state as DataAssetProjectState)).length;
     byId("catalog-user-count").textContent = String(this.#assets.length);
-    byId("catalog-ready-count").textContent = String(this.#assets.filter((asset) => asset.status === "ready").length);
+    byId("catalog-ready-count").textContent = String(readyCount);
+    byId("catalog-planned-count").textContent = String(stateCount("planned"));
+    byId("catalog-acquired-count").textContent = String(stateCount("acquired"));
+    byId("catalog-error-count").textContent = String(this.#assets.filter((asset) => asset.status === "unavailable").length);
+    byId("catalog-foot").textContent = `共 ${this.#assets.length} 条 · 显示 ${assets.length} 条`;
+    byId("render-status").textContent = `${this.#assets.length} USER ASSETS`;
+    byId("object-status").textContent = `${readyCount} READY`;
     this.#renderInspector();
+    if (focusedAssetId) {
+      const row = [...list.querySelectorAll<HTMLButtonElement>(".catalog-row")].find((candidate) => candidate.dataset.assetId === focusedAssetId);
+      (row ?? byId("catalog-search")).focus({ preventScroll: true });
+    } else if (restoreListFocus) {
+      byId("catalog-search").focus({ preventScroll: true });
+    }
   }
 
   #renderInspector(): void {
@@ -322,12 +393,13 @@ export class DataCatalogPanel {
      content.classList.add("catalog-inspector-content");
     const heading = document.createElement("h2");
     heading.textContent = asset.name;
+    heading.title = asset.name;
     const note = document.createElement("p");
     note.className = "catalog-detail-copy";
     note.textContent = asset.description || "暂无说明";
     const statistics = this.#statistics?.assets.find(entry => entry.assetId === asset.id);
     const basic = this.#detailEditing === "basic" ? this.#basicEditor(asset) : this.#rows([
-      ["资产 ID", asset.id], ["来源", "用户登记"], ["巡天 / 发布", `${this.#surveyName(this.#effectiveSurveyId(asset))} / ${this.#effectiveReleaseId(asset) ?? "未设置"}`],
+      ["资产 ID", asset.id], ["巡天 / 发布", `${this.#surveyName(this.#effectiveSurveyId(asset))} / ${this.#effectiveReleaseId(asset) ?? "未设置"}`],
       ["产品 / 类型", `${asset.product} / ${asset.kind}`], ["资产大小", `${statistics ? formatDataFiles(statistics.size) : "文件数尚未统计"} · ${formatDataBytes(statistics?.size)}`],
       ["关联 Connector 总大小", `${statistics ? formatDataFiles(statistics.connectorTotal) : "文件数尚未统计"} · ${formatDataBytes(statistics?.connectorTotal)}`],
       ["Tag", this.#tagText(asset.tags ?? asset.modalities) || "未标注"], ["使用阶段", projectStatesLabel(asset)],
@@ -510,6 +582,7 @@ export class DataCatalogPanel {
     const input = this.#input();
     const asset = await workspaceApi.registerDataAsset(input);
     this.#assets = await this.#loadUserAssets();
+    if (this.#active) this.#closeDetail(false);
     this.#selectedId = asset.id;
     this.#closeCreateDialog();
     this.#render();
@@ -555,9 +628,15 @@ export class DataCatalogPanel {
   async #remove(asset: DataAssetRecord): Promise<void> {
     await workspaceApi.deleteDataAsset(asset.id);
     this.#assets = await this.#loadUserAssets();
-    this.#selectedId = null;
-    this.#detailEditing = null;
+    const removedSelection = this.#selectedId === asset.id;
+    const restoreListFocus = removedSelection && this.#active && byId("inspector-panel").contains(document.activeElement);
+    if (removedSelection) {
+      if (this.#active) this.#closeDetail(false);
+      this.#selectedId = null;
+      this.#detailEditing = null;
+    }
     this.#render();
+    if (restoreListFocus) byId("catalog-search").focus({ preventScroll: true });
     try {
       await this.#onAssetChanged?.();
     } catch (error) {

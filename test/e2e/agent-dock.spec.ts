@@ -126,11 +126,14 @@ test("agent dock has one input and pushes the workspace content", async ({ page 
   expect(closeColors.color).not.toBe(closeColors.background);
 
   const after = await readAgentLayout(page);
-  const shift = before.topbar.y - after.topbar.y;
-  expect(shift).toBeGreaterThan(1);
+  // Opening Agent reserves a real layout row instead of translating the header
+  // off screen. Manual controls remain visible while the scene gives up space.
+  expect(Math.abs(after.topbar.y - before.topbar.y)).toBeLessThanOrEqual(1);
+  expect(after.topbar.top).toBeGreaterThanOrEqual(0);
   expect(Math.abs(after.topbar.height - before.topbar.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(after.scene.height - before.scene.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs((before.scene.y - after.scene.y) - shift)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.scene.y - before.scene.y)).toBeLessThanOrEqual(1);
+  expect(before.scene.height - after.scene.height).toBeGreaterThan(1);
+  expect(Math.abs((before.scene.height - after.scene.height) - after.panel.height)).toBeLessThanOrEqual(2);
   expect(Math.abs(after.panel.y - after.scene.bottom)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.panel.bottom - after.statusbar.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.statusbar.bottom - 900)).toBeLessThanOrEqual(1);
@@ -142,8 +145,8 @@ test("agent dock has one input and pushes the workspace content", async ({ page 
       boxShadow: style.boxShadow,
     };
   });
-  expect(inputBar.borderWidths).toEqual(["0px", "0px", "0px", "0px"]);
-  expect(inputBar.borderStyles).toEqual(["none", "none", "none", "none"]);
+  expect(inputBar.borderWidths).toEqual(["1px", "0px", "0px", "0px"]);
+  expect(inputBar.borderStyles).toEqual(["solid", "none", "none", "none"]);
   expect(inputBar.boxShadow).toBe("none");
 });
 
@@ -163,7 +166,7 @@ test("agent dock opens existing history without sending a message or adding anot
   await expect(page.locator("#agent-collapsed-input")).toHaveValue("");
 });
 
-test("agent dock lifts the full mobile workspace without collapsing the header", async ({ page }) => {
+test("agent dock keeps the mobile header visible while resizing the workspace", async ({ page }) => {
   await proxyApi(page);
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -176,11 +179,14 @@ test("agent dock lifts the full mobile workspace without collapsing the header",
   await expect(page.locator("#agent-panel")).toBeVisible();
 
   const after = await readAgentLayout(page);
-  const shift = before.topbar.y - after.topbar.y;
-  expect(shift).toBeGreaterThan(1);
+  // Opening Agent reserves a real layout row instead of translating the header
+  // off screen. Manual controls remain visible while the scene gives up space.
+  expect(Math.abs(after.topbar.y - before.topbar.y)).toBeLessThanOrEqual(1);
+  expect(after.topbar.top).toBeGreaterThanOrEqual(0);
   expect(Math.abs(after.topbar.height - before.topbar.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(after.scene.height - before.scene.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs((before.scene.y - after.scene.y) - shift)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.scene.y - before.scene.y)).toBeLessThanOrEqual(1);
+  expect(before.scene.height - after.scene.height).toBeGreaterThan(1);
+  expect(Math.abs((before.scene.height - after.scene.height) - after.panel.height)).toBeLessThanOrEqual(2);
   expect(Math.abs(after.panel.y - after.scene.bottom)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.panel.bottom - after.statusbar.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.statusbar.bottom - 844)).toBeLessThanOrEqual(1);

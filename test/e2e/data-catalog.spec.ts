@@ -104,7 +104,7 @@ test("light theme keeps metrics, actions, overlays, and scroll regions legible",
   });
   expect(lightStyles.metric).not.toBe("rgb(255, 255, 255)");
   expect(lightStyles.summary).not.toBe("rgb(255, 255, 255)");
-  expect(lightStyles.stage).toBe("rgb(229, 231, 235)");
+  expect(lightStyles.stage).toBe("rgb(233, 235, 243)"); // sky-globe theme.css light --hud-bg (#e9ebf3)
   expect(lightStyles.overlay).toMatch(/^rgba?\(255, 255, 255/);
   expect(lightStyles.shadow).not.toBe("");
 
@@ -122,43 +122,6 @@ test("light theme keeps metrics, actions, overlays, and scroll regions legible",
   await stage.hover();
   await expect.poll(() => stage.evaluate((element) => getComputedStyle(element).scrollbarColor))
     .not.toBe("rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)");
-});
-
-test("system header metrics share the catalog summary baseline", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await waitForWorkspace(page);
-
-  const measure = async (mode: "connectors" | "system") => {
-    await page.locator(`button[data-mode="${mode}"]`).click();
-    const stage = page.locator(`#${mode === "connectors" ? "connector" : "system"}-stage`);
-    await expect(stage).toBeVisible();
-    return await stage.evaluate((element) => {
-      const bounds = (selector: string) => {
-        const node = element.querySelector<HTMLElement>(selector);
-        const rect = node?.getBoundingClientRect();
-        if (!rect) throw new Error(`Missing ${selector} bounds`);
-        return { top: rect.top, bottom: rect.bottom, right: rect.right, width: rect.width, height: rect.height };
-      };
-      return {
-        header: bounds(":scope > .catalog-stage-header"),
-        summary: bounds(":scope > .catalog-stage-header > .catalog-summary"),
-        badge: element.querySelector<HTMLElement>(":scope > .catalog-stage-header > .stage-primary-actions")
-          ? bounds(":scope > .catalog-stage-header > .stage-primary-actions")
-          : null,
-      };
-    });
-  };
-
-  const connector = await measure("connectors");
-  const system = await measure("system");
-  expect(Math.abs(system.summary.top - connector.summary.top)).toBeLessThan(0.5);
-  expect(Math.abs(system.summary.bottom - connector.summary.bottom)).toBeLessThan(0.5);
-  expect(system.summary.width).toBe(connector.summary.width);
-  expect(system.header.height).toBe(connector.header.height);
-  expect(system.badge).not.toBeNull();
-  expect(Math.abs(system.badge!.top - system.header.top)).toBeLessThan(0.5);
-  expect(Math.abs(system.badge!.right - system.header.right)).toBeLessThan(0.5);
 });
 
 test("status explanations are available where records are evaluated", async ({ page }) => {

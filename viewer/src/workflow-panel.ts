@@ -208,6 +208,7 @@ export class WorkflowPanel {
   private renderRunHistory(): void {
     const list = byId("workflow-run-history");
     byId("workflow-run-history-count").textContent = String(this.runHistory.length);
+    if (this.active) byId("metric-one").textContent = String(this.runHistory.filter((run) => run.status === "succeeded").length);
     byId("workflow-run-history-empty").hidden = this.runHistory.length > 0;
     list.replaceChildren(...this.runHistory.map((run) => {
       const button = document.createElement("button");
@@ -449,7 +450,6 @@ export class WorkflowPanel {
     byId("workflow-run-id").textContent = shortId(run.id);
     byId("workflow-run-id").title = run.id;
     byId("dataset-state").textContent = run.status === "succeeded" ? "工作流执行完成" : run.status === "failed" ? "工作流执行失败" : "工作流正在追踪";
-    byId("metric-one").textContent = `${run.steps.filter((step) => step.status === "succeeded").length}/${run.steps.length}`;
     byId("metric-two").textContent = formatInteger(run.summary.euclidRows);
     byId("metric-three").textContent = formatInteger(run.summary.filteredRows ?? run.summary.matchRows);
     byId("metric-four").textContent = formatInteger(run.summary.desiRows);

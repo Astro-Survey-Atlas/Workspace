@@ -1,6 +1,14 @@
 # Workspace handoff
 
-Updated: 2026-11-06, Asia/Shanghai.
+Updated: 2026-11-10, Asia/Shanghai.
+
+## 最新交接：Workspace HUD UI（2026-11-10，未部署）
+
+详见 [中文交接文档](docs/workspace-hud-ui-handoff-20261110.md)。当前分支 `feat/hud-globe`，
+HEAD `1814cf4`（sky-globe `v0.1.1`）；HUD 实现仍在 working tree，未提交、未建 PR、未合并。
+用户已明确“不用部署了”，本轮未部署；再次授权前不得部署。viewer build 与 7 项定向
+Playwright 最终通过，真实浏览器只读验收已完成；范围、缺口和临时预览入口见新文档。
+以下保留历史记录；November 6 的 rev150 等状态不是本轮集群实查。
 
 ## Shared sky globe and Apache-2.0 (November 8, branch `feat/hud-globe`, not deployed)
 
@@ -18,7 +26,7 @@ stays paused.
   - Options passed: `sourceIdForFootprint: publicSourceIdForFootprint`,
     `overlapContextMenu: true`.
 - **Dependency:** the release tarball
-  `https://codeload.github.com/Astro-Survey-Atlas/sky-globe/tar.gz/refs/tags/v0.1.0`
+  `https://codeload.github.com/Astro-Survey-Atlas/sky-globe/tar.gz/refs/tags/v0.1.1`
   (repo `Astro-Survey-Atlas/sky-globe`, public, Apache-2.0). It is an HTTPS
   tarball with an integrity hash, so Docker and CI need no git or SSH key.
   Upgrade by changing the tag in `package.json` and running `npm install`;
@@ -38,8 +46,9 @@ stays paused.
   3D camera pose. Entry FOV stays 0.5° (the existing navigation contract).
 - Verified after C3: `aladin-initial-navigation` 12/12 (one new test) and
   `survey-cell-alignment` 4/4, `verify:types`, `npm test` 336/3 skipped.
-- Next (stage D): HUD shell restyle through a token alias layer. Needs a design
-  mockup approved first.
+- Stage D 更新（November 10）：设计稿已批准，HUD token alias 与 shell 重构已在
+  working tree 实现，尚未提交/部署；后续为剩余布局 review 和定向回归，详见
+  [HUD UI 交接](docs/workspace-hud-ui-handoff-20261110.md)。
 
 ## Current Dev state: lightweight local runtime (November 6)
 
