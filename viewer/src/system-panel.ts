@@ -13,7 +13,7 @@ function byId<T extends HTMLElement>(id: string): T {
 
 function statusLabel(status?: string): string { return status === "ok" ? "已连接" : status === "failed" ? "连接失败" : "未测试"; }
 
-type RegistryCell = string | { text: string; mono?: boolean; title?: string } | { tag: string; detail?: string } | { actions: HTMLElement[] };
+type RegistryCell = string | { text: string; mono?: boolean; title?: string } | { tag: string; detail?: string; tone?: string } | { actions: HTMLElement[] };
 
 function rowButton(label: string, tone: string, action: () => void): HTMLButtonElement {
   const button = document.createElement("button"); button.type = "button"; button.className = `command-button ${tone || "secondary"} registry-action`; button.textContent = label; button.addEventListener("click", action); return button;
@@ -36,7 +36,10 @@ function registryTable(headers: string[], rows: Array<{ status: string; cells: R
       if (typeof cell === "string") { td.className = "registry-name"; td.textContent = cell; return; }
       if ("actions" in cell) { td.className = "registry-actions"; td.append(...cell.actions); return; }
       if ("tag" in cell) {
-        const tag = document.createElement("span"); tag.className = "registry-tag"; tag.textContent = cell.tag; td.append(tag);
+        const tag = document.createElement("span");
+        const tone = cell.tone ?? "";
+        tag.className = ["registry-tag", tone, tone === "ind" ? "" : "has-dot"].filter(Boolean).join(" ");
+        tag.textContent = cell.tag; td.append(tag);
         if (cell.detail) { const detail = document.createElement("small"); detail.className = "registry-detail"; detail.textContent = cell.detail; detail.title = cell.detail; td.append(detail); }
         return;
       }
@@ -507,6 +510,8 @@ export class SystemPanel {
 
   private renderProviders(): void {
     byId("ai-provider-count").textContent = `${this.providers.length} REGISTERED`;
+    const countEl = document.getElementById("settings-tab-ai-count");
+    if (countEl) countEl.textContent = this.providers.length ? `${this.providers.length} ›` : "›";
     const list = byId("ai-provider-list");
     list.replaceChildren(registryTable(["Provider", "模型", "端点", "状态", "最近调用", ""], this.providers.map((provider) => {
       const check = provider.lastCheck;
@@ -516,12 +521,14 @@ export class SystemPanel {
         rowButton("测试", "", () => void workspaceApi.testAiProvider(provider.id).then((saved) => { this.providers = this.providers.map((candidate) => candidate.id === saved.id ? saved : candidate); this.renderProviders(); this.emitSummary(); }).catch((error) => this.fail(error))),
         rowButton("删除", "danger", () => void workspaceApi.deleteAiProvider(provider.id).then(() => { this.providers = this.providers.filter((candidate) => candidate.id !== provider.id); this.renderProviders(); this.emitSummary(); }).catch((error) => this.fail(error))),
       ];
-      return { status: check?.status ?? "unknown", cells: [provider.name, provider.model, { text: endpoint, mono: true }, { tag: provider.isDefault && check?.status !== "failed" ? `默认 · ${statusLabel(check?.status)}` : statusLabel(check?.status), detail: check?.status === "failed" ? check.detail : undefined }, { text: check?.checkedAt ? formatChecked(check.checkedAt) : "--", mono: true, title: check?.checkedAt }, { actions }] };
+      return { status: check?.status ?? "unknown", cells: [provider.name, provider.model, { text: endpoint, mono: true }, { tag: provider.isDefault && check?.status !== "failed" ? `默认 · ${statusLabel(check?.status)}` : statusLabel(check?.status), detail: check?.status === "failed" ? check.detail : undefined, tone: "" }, { text: check?.checkedAt ? formatChecked(check.checkedAt) : "--", mono: true, title: check?.checkedAt }, { actions }] };
     })));
   }
 
   private renderServers(): void {
     byId("mcp-server-count").textContent = `${this.servers.length} REGISTERED`;
+    const countEl = document.getElementById("settings-tab-mcp-count");
+    if (countEl) countEl.textContent = this.servers.length ? `${this.servers.length} ›` : "›";
     const list = byId("mcp-server-list");
     list.replaceChildren(registryTable(["Server", "传输", "端点", "工具", "状态", ""], this.servers.map((server) => {
       const check = server.lastCheck;
@@ -530,7 +537,7 @@ export class SystemPanel {
         rowButton("连接并发现", "", () => void workspaceApi.testMcpServer(server.id).then((saved) => { this.servers = this.servers.map((candidate) => candidate.id === saved.id ? saved : candidate); this.renderServers(); this.emitSummary(); }).catch((error) => this.fail(error))),
         rowButton("删除", "danger", () => void workspaceApi.deleteMcpServer(server.id).then(() => { this.servers = this.servers.filter((candidate) => candidate.id !== server.id); this.renderServers(); this.emitSummary(); }).catch((error) => this.fail(error))),
       ];
-      return { status: check?.status ?? "unknown", cells: [server.name, { text: server.transport, mono: true }, { text: `${server.url} · Token ${server.tokenConfigured ? "已配置" : "未配置"}`, mono: true }, { text: server.tools.length ? `${server.tools.length} tools` : "尚未发现工具", mono: true }, { tag: statusLabel(check?.status), detail: check?.status === "failed" ? check.detail : undefined }, { actions }] };
+      return { status: check?.status ?? "unknown", cells: [server.name, { tag: server.transport.replace("streamable-", ""), tone: "ind" }, { text: `${server.url} · Token ${server.tokenConfigured ? "已配置" : "未配置"}`, mono: true }, { text: server.tools.length ? `${server.tools.length} tools` : "尚未发现工具", mono: true }, { tag: statusLabel(check?.status), detail: check?.status === "failed" ? check.detail : undefined, tone: "" }, { actions }] };
     })));
   }
 

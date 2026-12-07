@@ -618,8 +618,10 @@ test("sky layer order persists and drives the Three display depth", async ({ pag
       listOverflowY: getComputedStyle(list).overflowY,
     };
   });
-  expect(layerLayout.listWidth).toBe(layerLayout.headingWidth + 10);
-  expect(layerLayout.cardWidth).toBe(layerLayout.headingWidth);
+  // v3 mock: the list spans the heading width; cards give up only a thin scrollbar.
+  expect(layerLayout.listWidth).toBe(layerLayout.headingWidth);
+  expect(layerLayout.cardWidth).toBeLessThanOrEqual(layerLayout.headingWidth);
+  expect(layerLayout.cardWidth).toBeGreaterThan(layerLayout.headingWidth - 16);
   expect(layerLayout.gridColumns).toMatch(/^\S+ \S+ /);
   expect(layerLayout.gridColumns).not.toMatch(/^32px 36px /);
   expect(layerLayout.handleWidth).toBeGreaterThan(0);
@@ -1595,8 +1597,9 @@ test("mobile controls keep the sphere free of legacy tool controls", async ({ pa
       listOverflowY: getComputedStyle(list).overflowY,
     };
   });
-  expect(mobileLayerLayout.listWidth).toBe(mobileLayerLayout.headingWidth + 10);
-  expect(mobileLayerLayout.cardWidth).toBe(mobileLayerLayout.headingWidth);
+  expect(mobileLayerLayout.listWidth).toBe(mobileLayerLayout.headingWidth);
+  expect(mobileLayerLayout.cardWidth).toBeLessThanOrEqual(mobileLayerLayout.headingWidth);
+  expect(mobileLayerLayout.cardWidth).toBeGreaterThan(mobileLayerLayout.headingWidth - 16);
   expect(mobileLayerLayout.controlsOverflowY).toBe("hidden");
   expect(mobileLayerLayout.listOverflowY).toBe("auto");
   await page.locator(".survey-card", { hasText: "SDSS" }).locator("input").check();

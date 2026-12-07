@@ -2,6 +2,7 @@ import type { PublicResourcePackage, ResourceCatalogStatus, ResourcePackageJob, 
 import { workspaceApi } from "./api";
 import { showContextMenu, type ContextMenuAction } from "./context-menu";
 import { notifyWorkspace } from "./notifications";
+import { surveyDisplayColor } from "../../src/survey-colors";
 
 function byId<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -119,6 +120,10 @@ export class ResourcePackagePanel {
         this.#onError(error);
       });
     });
+    byId<HTMLButtonElement>("inspector-close").addEventListener("click", () => this.#setDetailOpen(false));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && this.#active && document.querySelector(".workspace-shell.package-detail-open") && !document.querySelector("#coverage-context-menu:not([hidden])")) this.#setDetailOpen(false);
+    });
     byId<HTMLButtonElement>("resource-package-sync").addEventListener("click", () => this.#onSyncRequested());
   }
 
@@ -160,6 +165,11 @@ export class ResourcePackagePanel {
 
   deactivate(): void {
     this.#active = false;
+    this.#setDetailOpen(false);
+  }
+
+  #setDetailOpen(open: boolean): void {
+    document.querySelector(".workspace-shell")?.classList.toggle("package-detail-open", open);
   }
 
   selectedRecord(): PublicResourcePackage | undefined {
@@ -257,8 +267,14 @@ export class ResourcePackagePanel {
         button.type = "button";
         button.className = "resource-filter-chip";
         button.dataset.filterKind = field;
-        button.textContent = value;
-        button.dataset.active = String(this.#filters.get(field)?.has(value) === true);
+        const active = this.#filters.get(field)?.has(value) === true;
+        button.dataset.active = String(active);
+        button.setAttribute("aria-pressed", String(active));
+        const box = document.createElement("span"); box.className = "cb"; box.textContent = "✓"; box.setAttribute("aria-hidden", "true");
+        const swatch = document.createElement("span"); swatch.className = "bar"; swatch.setAttribute("aria-hidden", "true");
+        const name = document.createElement("span"); name.className = "nm"; name.textContent = value;
+        const count = document.createElement("span"); count.className = "mt"; count.textContent = String(this.#records.filter((record) => record[field].includes(value)).length);
+        button.append(box, swatch, name, count);
         button.addEventListener("click", () => {
           const selected = this.#filters.get(field) ?? new Set<string>();
           if (selected.has(value)) selected.delete(value); else selected.add(value);
@@ -378,12 +394,18 @@ export class ResourcePackagePanel {
       row.setAttribute("role", "button");
       row.tabIndex = 0;
       row.setAttribute("aria-label", `查看 ${record.name} 的公开版本`);
+      // Installed packages carry their globe colour; remote ones stay neutral like the design's grey bars.
+      row.style.setProperty("--c", record.installedVersion ? surveyDisplayColor(record.surveyId, record.surveyColor) : "#8d90b8");
+      const bar = document.createElement("span");
+      bar.className = "resource-package-bar";
+      bar.setAttribute("aria-hidden", "true");
       const selectRow = () => {
         this.#selectedId = record.id;
         for (const element of list.querySelectorAll<HTMLElement>(".resource-package-row")) {
           element.dataset.selected = String(element.dataset.id === record.id);
         }
         this.#showSelected();
+        this.#setDetailOpen(true);
       };
       row.addEventListener("contextmenu", (event) => {
         selectRow();
@@ -412,6 +434,7 @@ export class ResourcePackagePanel {
       if (available.length === 0) {
         toggle.title = "尚无经过校验的真实覆盖，不能应用到天球";
       }
+      toggle.className = "resource-package-check";
       toggle.addEventListener("click", (event) => event.stopPropagation());
       toggle.addEventListener("change", () => {
         this.#selectedId = record.id;
@@ -424,6 +447,7 @@ export class ResourcePackagePanel {
       const identity = document.createElement("div");
       const heading = document.createElement("strong"); heading.textContent = record.name;
       const description = document.createElement("p"); description.textContent = record.description;
+      identity.title = record.description;
       identity.append(heading, description);
 
       const version = document.createElement("span");
@@ -432,30 +456,39 @@ export class ResourcePackagePanel {
       const releaseSummary = publicReleaseCount === available.length
         ? `${publicReleaseCount} 个公开版本`
         : `${publicReleaseCount} 个公开版本 · ${available.length} 个可应用`;
-      version.textContent = releaseSummary;
-      if (record.productTypes.length) {
-        const products = document.createElement("small");
-        products.textContent = record.productTypes.join(" · ");
-        version.append(products);
-      }
-      version.title = `${releaseSummary} · ${bytes(record.sizeBytes)}`;
+      const firstRelease = record.publicReleases?.[0];
+      const productNames = record.productTypes.length
+        ? record.productTypes
+        : [...new Set((record.publicReleases ?? []).flatMap((release) => release.products.map((product) => product.name)))];
+      // One release reads "release · product"; several collapse to a count so the row stays one line.
+      version.textContent = publicReleaseCount === 1 && firstRelease
+        ? [firstRelease.label, ...productNames].join(" · ")
+        : [releaseSummary, ...productNames.slice(0, 1)].join(" · ");
+      version.title = `${releaseSummary}${productNames.length ? ` · ${productNames.join("、")}` : ""} · ${bytes(record.sizeBytes)}`;
 
       const bands = document.createElement("span");
       bands.className = "resource-package-bands";
       bands.textContent = record.wavelengths.join(" · ") || "--";
       bands.title = record.wavelengths.join("、");
 
+      const withDot = (node: HTMLElement, text: string): void => {
+        const dot = document.createElement("i");
+        dot.setAttribute("aria-hidden", "true");
+        node.replaceChildren(dot, document.createTextNode(text));
+      };
       const coverage = document.createElement("span");
       coverage.className = "resource-package-tag resource-package-coverage";
       const coverageState = available.length > 0 ? "loadable" : record.coverageAuthorities.length ? "pending" : "missing";
       coverage.dataset.coverage = coverageState;
-      coverage.textContent = coverageState === "loadable" ? "可加载" : coverageState === "pending" ? "待补充几何" : "未收录";
+      withDot(coverage, coverageState === "loadable" ? `真实覆盖 · ${String(available.length).padStart(2, "0")}` : coverageState === "pending" ? "待补充几何" : "未收录");
       if (record.coverageAuthorities.length) coverage.title = `覆盖来源：${record.coverageAuthorities.join("、")}`;
 
       const status = document.createElement("span");
       status.className = "resource-package-status";
       const job = this.#jobs.get(record.id);
-      status.textContent = job && job.status !== "completed" ? this.#jobLabel(job) : STATUS_LABELS[record.status];
+      withDot(status, job && job.status !== "completed" ? this.#jobLabel(job) : STATUS_LABELS[record.status]);
+      if (job?.status === "failed") status.dataset.job = "failed";
+      else if (job && job.status !== "completed") status.dataset.job = "running";
 
       const progress = document.createElement("div");
       progress.className = "item-progress resource-package-progress";
@@ -472,7 +505,13 @@ export class ResourcePackagePanel {
         progress.setAttribute("aria-valuemax", "100");
         if (determinate) progress.setAttribute("aria-valuenow", String(Math.round(percent)));
       }
-      row.append(toggle, identity, version, bands, coverage, status, progress);
+      const actions = document.createElement("span");
+      actions.className = "resource-package-actions";
+      const open = document.createElement("span");
+      open.className = "resource-package-open";
+      open.textContent = "详情 ›";
+      actions.append(toggle, open);
+      row.append(bar, identity, version, bands, coverage, status, actions, progress);
       return row;
       }));
       return [section];

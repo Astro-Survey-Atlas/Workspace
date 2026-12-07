@@ -14,6 +14,7 @@ export interface ConnectorMetrics {
   s3: number;
   local: number;
   jdbc: number;
+  kinds: number;
   scans: number;
   ready: number;
   draft: number;
@@ -48,6 +49,13 @@ function effectiveStatus(record: ConnectorPublicRecord): EffectiveStatus {
   return record.lastCheck?.status === "ok" ? "ready" : record.lastCheck?.status === "failed" ? "error" : record.status;
 }
 
+const KIND_TAG_LABELS: Record<ConnectorKind, string> = { s3: "S3 / OSS", local: "LOCAL", jdbc: "JDBC" };
+const KIND_TAG_TONES: Record<ConnectorKind, string> = { s3: "ind", local: "warn", jdbc: "" };
+const KIND_COLORS: Record<ConnectorKind, string> = { s3: "#5be3a4", local: "#ffc35c", jdbc: "#c78bff" };
+const STATUS_COLORS: Record<EffectiveStatus, string> = { ready: "#5be3a4", draft: "#8d90b8", error: "#ff2e63", disabled: "#8d90b8" };
+const EFFECTIVE_STATUS_LABELS: Record<EffectiveStatus, string> = { ready: "可用", draft: "未检测", error: "异常", disabled: "已停用" };
+const STATUS_TAG_TONES: Record<EffectiveStatus, string> = { ready: "ok", draft: "", error: "hot", disabled: "" };
+
 function formatCheckTime(value: string | undefined): string {
   if (!value) return "--";
   const date = new Date(value);
@@ -74,6 +82,7 @@ export class ConnectorPanel {
   #capabilities: WorkspaceCapabilities = { metadataStore: { engine: "sqlite" } };
   #surveyRecords = new Map<string, SurveyRecord>();
   #selectedId: string | null = null;
+  #detailOpen = false;
   #selectedRunId: string | null = null;
   #runLogState: { runId: string; loading: boolean; value?: ScanTaskLogs; error?: string } | undefined;
   #runLogRequest = 0;
@@ -103,9 +112,18 @@ export class ConnectorPanel {
     ["connector-kind-filter", "connector-status-filter", "connector-survey-filter"].forEach((id) => {
       byId<HTMLSelectElement>(id).addEventListener("change", () => this.#render());
     });
+    byId<HTMLButtonElement>("inspector-close").addEventListener("click", () => {
+      if (this.#active && this.#detailOpen) this.#setDetailOpen(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (!this.#active || !this.#detailOpen || event.key !== "Escape" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.querySelector("dialog[open]") || document.querySelector("#coverage-context-menu:not([hidden])")) return;
+      this.#setDetailOpen(false);
+    });
     document.querySelectorAll<HTMLButtonElement>("[data-connector-view]").forEach((button) => {
       button.addEventListener("click", () => {
         this.#view = button.dataset.connectorView as ConnectorView;
+        this.#setDetailOpen(false);
         this.#render();
         if (this.#view === "statistics") void this.#loadStatistics();
         else if (this.#statisticsPollTimer) {
@@ -146,7 +164,7 @@ export class ConnectorPanel {
     });
   }
 
-  async activate(selectedId?: string): Promise<void> {
+  async activate(selectedId?: string, openDetail = selectedId !== undefined): Promise<void> {
     this.#active = true;
     const [connectorRecords, surveys, runs, capabilities, assets] = await Promise.all([
       workspaceApi.connectors(), workspaceApi.surveys(), workspaceApi.connectorIngestRuns(), workspaceApi.capabilities(),
@@ -173,20 +191,27 @@ export class ConnectorPanel {
       this.#runLogState = undefined;
     }
     this.#resetRegistrationForm();
+    this.#setDetailOpen(openDetail && this.#view !== "statistics" && this.#selectedId !== null);
     this.#render();
     if (this.#view === "statistics") void this.#loadStatistics();
   }
 
-  async refresh(): Promise<void> {
-    if (!this.#active) return;
-    await this.activate(this.#selectedId ?? undefined);
+  #setDetailOpen(open: boolean): void {
+    this.#detailOpen = open;
+    document.querySelector(".workspace-shell")?.classList.toggle("connector-detail-open", open);
+    if (!open) byId("inspector-panel").classList.remove("mobile-open");
   }
 
-  select(id: string): void {
+  async refresh(): Promise<void> {
+    if (!this.#active) return;
+    await this.activate(this.#selectedId ?? undefined, this.#detailOpen);
+  }
+
+  select(id: string, openDetail = true): void {
     this.#selectedId = id;
     this.#editingId = null;
     this.#view = "list";
-    if (this.#active) this.#render();
+    if (this.#active) { this.#setDetailOpen(openDetail); this.#render(); }
   }
 
   async testConnector(recordId: string): Promise<void> {
@@ -194,6 +219,7 @@ export class ConnectorPanel {
     this.#selectedId = recordId;
     this.#editingId = null;
     this.#view = "list";
+    this.#setDetailOpen(true);
     this.#render();
     await this.#checkSelected();
   }
@@ -203,6 +229,7 @@ export class ConnectorPanel {
     this.#selectedId = recordId;
     this.#editingId = recordId;
     this.#view = "list";
+    this.#setDetailOpen(true);
     this.#render();
   }
 
@@ -211,6 +238,7 @@ export class ConnectorPanel {
     this.#selectedId = recordId;
     this.#editingId = null;
     this.#view = "list";
+    this.#setDetailOpen(true);
     this.#render();
     await this.#remove();
   }
@@ -223,12 +251,14 @@ export class ConnectorPanel {
     this.#selectedId = recordId;
     this.#editingId = null;
     this.#view = "list";
+    this.#setDetailOpen(true);
     this.#render();
     void this.#executeScan(record, undefined);
   }
 
   deactivate(): void {
     this.#active = false;
+    this.#setDetailOpen(false);
     this.#editingId = null;
     this.#runLogRequest += 1;
     this.#runLogState = undefined;
@@ -269,6 +299,8 @@ export class ConnectorPanel {
     if (connectorFilterDisabledNote) connectorFilterDisabledNote.hidden = !connectorFiltersDisabled;
     const facetCount = document.getElementById("connector-filter-count");
     byId("connector-count").textContent = String(this.#records.length);
+    byId("connector-stage-total").textContent = `${this.#records.length} CONNECTORS`;
+    this.#renderFilterRows();
     byId("connector-draft-count").textContent = String(this.#records.filter((record) => record.status === "draft").length);
     byId("connector-ready-count").textContent = String(this.#records.filter((record) => effectiveStatus(record) === "ready").length);
     if (this.#view === "statistics") {
@@ -284,6 +316,7 @@ export class ConnectorPanel {
     if (!records.some((record) => record.id === this.#selectedId)) {
       this.#selectedId = records[0]?.id ?? null;
       this.#editingId = null;
+      this.#setDetailOpen(false);
     }
     const list = byId("connector-list");
     list.replaceChildren(...records.map((record) => {
@@ -292,9 +325,9 @@ export class ConnectorPanel {
       row.className = "connector-row";
       row.dataset.connectorId = record.id;
       row.classList.toggle("selected", record.id === this.#selectedId);
-      row.addEventListener("click", () => { this.select(record.id); if (window.innerWidth <= 1040) byId("inspector-panel").classList.add("mobile-open"); });
+      row.addEventListener("click", () => this.select(record.id));
       row.addEventListener("contextmenu", (event) => {
-        this.select(record.id);
+        this.select(record.id, this.#detailOpen);
         showContextMenu(event, this.#contextMenuActions(record));
       });
       const identity = document.createElement("span");
@@ -303,19 +336,90 @@ export class ConnectorPanel {
       identity.append(name, note);
       const location = document.createElement("span"); location.className = "connector-location"; location.textContent = connectorLocation(record); location.title = connectorLocation(record);
       row.title = record.description || record.name;
-      const kind = document.createElement("span"); kind.className = "connector-kind"; kind.dataset.kind = record.kind; kind.textContent = KIND_LABELS[record.kind];
+      const kind = document.createElement("span"); kind.className = `connector-kind tag${KIND_TAG_TONES[record.kind] ? ` ${KIND_TAG_TONES[record.kind]}` : ""}`; kind.dataset.kind = record.kind; kind.textContent = KIND_TAG_LABELS[record.kind]; kind.title = KIND_LABELS[record.kind];
       const scope = document.createElement("span"); scope.className = "connector-scope";
       scope.textContent = record.surveyId || record.releaseId ? `${record.surveyId ?? "--"} · ${record.releaseId ?? "--"}` : "--";
       const checked = document.createElement("span"); checked.className = "connector-checked"; checked.textContent = formatCheckTime(record.lastCheck?.checkedAt);
       if (record.lastCheck?.summary) checked.title = record.lastCheck.summary;
-      row.append(identity, location, kind, statusPill(record), scope, checked);
+      const effective = effectiveStatus(record);
+      const status = statusPill(record);
+      status.classList.add("tag");
+      if (STATUS_TAG_TONES[effective]) status.classList.add(STATUS_TAG_TONES[effective]);
+      status.title = status.textContent ?? "";
+      status.replaceChildren(document.createElement("i"), document.createTextNode(EFFECTIVE_STATUS_LABELS[effective]));
+      const check = document.createElement("span"); check.className = "connector-row-check"; check.setAttribute("role", "button"); check.tabIndex = 0; check.textContent = "检测"; check.title = "检测此 Connector 的连接";
+      const runCheck = (event: Event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        void this.testConnector(record.id).catch((error) => notifyWorkspace("Connector 检测失败", error instanceof Error ? error.message : String(error), { tone: "error" }));
+      };
+      check.addEventListener("click", runCheck);
+      check.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") runCheck(event); });
+      row.append(identity, location, kind, scope, status, checked, check);
       return row;
     }));
     const empty = byId("connector-empty");
     empty.hidden = records.length > 0;
     empty.textContent = this.#records.length ? "没有符合当前搜索和筛选条件的 Connector。" : "还没有登记 Connector。";
     if (facetCount) facetCount.textContent = `${records.length} / ${this.#records.length}`;
+    byId("connector-visible-count").textContent = `显示 ${records.length} / ${this.#records.length}`;
     this.#renderDetail();
+  }
+
+  #renderFilterRows(): void {
+    const container = byId("connector-filter-rows");
+    const disabled = this.#view !== "list";
+    const total = this.#records.length;
+    const visible = this.#view === "list" ? this.#filteredRecords().length : total;
+    const section = (title: string, count: number, rows: HTMLElement[]) => {
+      const heading = document.createElement("div"); heading.className = "sect";
+      const output = document.createElement("output"); output.textContent = String(count);
+      heading.append(title, output);
+      const list = document.createElement("div"); list.className = "rows";
+      list.append(...rows);
+      return [heading, list];
+    };
+    const row = (selectId: string, value: string, label: string, meta: string, color: string, active: boolean) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `row connector-filter-row${active ? " on" : ""}`;
+      button.style.setProperty("--c", color);
+      button.dataset.filter = selectId;
+      button.dataset.value = value;
+      button.disabled = disabled;
+      button.setAttribute("aria-pressed", String(active));
+      const box = document.createElement("span"); box.className = "cb"; box.textContent = "✓"; box.setAttribute("aria-hidden", "true");
+      const bar = document.createElement("i"); bar.className = "bar"; bar.setAttribute("aria-hidden", "true");
+      const copy = document.createElement("span");
+      const name = document.createElement("span"); name.className = "nm"; name.textContent = label;
+      const mt = document.createElement("span"); mt.className = "mt"; mt.textContent = meta;
+      copy.append(name, mt);
+      button.append(box, bar, copy);
+      button.addEventListener("click", () => {
+        const select = byId<HTMLSelectElement>(selectId);
+        select.value = active && value !== "all" ? "all" : value;
+        select.dispatchEvent(new Event("change"));
+      });
+      return button;
+    };
+    const kindValue = byId<HTMLSelectElement>("connector-kind-filter").value;
+    const statusValue = byId<HTMLSelectElement>("connector-status-filter").value;
+    const surveyValue = byId<HTMLSelectElement>("connector-survey-filter").value;
+    const kinds = (["s3", "local", "jdbc"] as const).map((kind) => row("connector-kind-filter", kind, KIND_LABELS[kind], String(this.#records.filter((record) => record.kind === kind).length), KIND_COLORS[kind], kindValue === kind));
+    const statuses = (["ready", "draft", "error", "disabled"] as const).flatMap((status) => {
+      const count = this.#records.filter((record) => effectiveStatus(record) === status).length;
+      return count > 0 || statusValue === status ? [row("connector-status-filter", status, EFFECTIVE_STATUS_LABELS[status], String(count), STATUS_COLORS[status], statusValue === status)] : [];
+    });
+    const surveySelect = byId<HTMLSelectElement>("connector-survey-filter");
+    const surveys = [...surveySelect.options].filter((option) => option.value !== "all").flatMap((option) => {
+      const count = this.#records.filter((record) => option.value === "unassigned" ? !record.surveyId : record.surveyId === option.value).length;
+      return count > 0 || surveyValue === option.value ? [row("connector-survey-filter", option.value, option.text, String(count), "#8592ff", surveyValue === option.value)] : [];
+    });
+    container.replaceChildren(
+      ...section("类型", kinds.length, [row("connector-kind-filter", "all", "全部类型", `${visible} / ${total}`, "#8592ff", kindValue === "all"), ...kinds]),
+      ...section("连接状态", statuses.length, statuses),
+    );
+    byId("connector-survey-rows").replaceChildren(...(surveys.length ? section("巡天", surveys.length, surveys) : []));
   }
 
   async #loadStatistics(): Promise<void> {
@@ -386,6 +490,7 @@ export class ConnectorPanel {
       s3: this.#records.filter((record) => record.kind === "s3").length,
       local: this.#records.filter((record) => record.kind === "local").length,
       jdbc: this.#records.filter((record) => record.kind === "jdbc").length,
+      kinds: (["s3", "local", "jdbc"] as const).filter((kind) => this.#records.some((record) => record.kind === kind)).length,
       scans: runs.length,
       ready: this.#records.filter((record) => effectiveStatus(record) === "ready").length,
       draft: this.#records.filter((record) => effectiveStatus(record) === "draft").length,
@@ -458,8 +563,8 @@ export class ConnectorPanel {
       byId("connector-history-list").querySelectorAll<HTMLElement>(".connector-history-row").forEach((candidate) => {
         candidate.classList.toggle("selected", candidate.dataset.runId === run.id);
       });
+      this.#setDetailOpen(true);
       this.#renderRunDetail();
-      if (window.innerWidth <= 1040) byId("inspector-panel").classList.add("mobile-open");
     });
     const identity = document.createElement("span");
     const title = document.createElement("strong");
@@ -629,7 +734,13 @@ export class ConnectorPanel {
     const button = byId<HTMLButtonElement>("scanning-control");
     button.textContent = paused ? "扫描已暂停 · 恢复扫描" : "暂停所有扫描";
     const notice = document.getElementById("connector-scanning-notice");
-    if (notice) { notice.hidden = !paused; notice.textContent = paused ? "[SCANNING] 扫描已暂停；扫描记录只读，执行扫描不可用。" : ""; }
+    if (notice) {
+      notice.hidden = !paused;
+      if (paused) {
+        const label = document.createElement("b"); label.textContent = "SCANNING";
+        notice.replaceChildren(label, document.createTextNode("扫描已暂停；扫描记录只读。"));
+      } else notice.replaceChildren();
+    }
     button.title = paused ? "恢复任务接收；单独暂停的任务仍需手动恢复" : "停止接收任务，并在文件批次之间暂停执行";
   }
 

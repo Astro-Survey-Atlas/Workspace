@@ -111,11 +111,12 @@ test("light theme keeps metrics, actions, overlays, and scroll regions legible",
   await page.locator('[data-mode="packages"]').click();
   const disabledAction = page.locator("#resource-package-apply");
   await expect(disabledAction).toBeDisabled();
+  // Design: the magenta button stays magenta and is dimmed by opacity when disabled (mock .btn[disabled]).
   const disabledColors = await disabledAction.evaluate((element) => {
     const style = getComputedStyle(element);
-    return { color: style.color, background: style.backgroundColor };
+    return { opacity: style.opacity, background: style.backgroundColor };
   });
-  expect(disabledColors.color).not.toBe("rgb(255, 255, 255)");
+  expect(Number(disabledColors.opacity)).toBeLessThan(1);
   expect(disabledColors.background).not.toBe("rgb(8, 125, 120)");
 
   const stage = page.locator("#resource-package-stage");
@@ -329,7 +330,7 @@ test("user assets remain reachable from the workspace navigation", async ({ page
   if (assets.length > 0) {
     const first = page.locator("#catalog-asset-list .catalog-row").first();
     await first.click({ button: "right" });
-    await expect(page.locator("#inspector-kicker")).toHaveText("DATA ASSET DETAIL");
+    await expect(page.locator("#inspector-kicker")).toHaveText("ASSET DETAIL");
      await expect(page.locator("#inspector-content h2")).toHaveText(assets[0]!.name);
      await expect(page.locator("#catalog-stage")).toBeVisible();
      const assetMenu = page.getByRole("menu", { name: "对象操作" });
@@ -672,8 +673,10 @@ test("connector view exposes S3, local path, and JDBC registration without scan 
     const name = (await connector.locator("strong").textContent())?.trim() ?? "";
     await page.locator("#connector-search").fill(name);
     await expect(connectorRows).toHaveCount(1);
-    await expect(page.locator("#inspector-view")).toBeVisible();
+    // The connector detail is a drawer: closed until a row is opened.
+    await expect(page.locator("#inspector-view")).toBeHidden();
     await connector.click();
+    await expect(page.locator("#inspector-view")).toBeVisible();
     await expect(page.locator("#inspector-content")).toContainText(name);
     const edit = page.locator("#inspector-content").getByRole("button", { name: "编辑配置" });
     await expect(edit).toHaveAttribute("title", "编辑配置");
@@ -818,6 +821,8 @@ test("connector actions and unified scan history expose only supported execution
   await page.locator('[data-mode="connectors"]').click();
 
   const inspector = page.locator("#inspector-content");
+  await expect(page.locator("#inspector-view")).toBeHidden();
+  await page.locator("#connector-list .connector-row", { hasText: "S3 science archive" }).click();
   await expect(inspector).toContainText("S3 science archive");
   await expect(inspector.locator(".connector-scan-form")).toHaveCount(0);
   await expect(inspector).not.toContainText(/扫描路径|文件后缀|空间模式|小批|pilot/i);

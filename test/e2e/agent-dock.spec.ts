@@ -115,8 +115,8 @@ test("agent dock has one input and pushes the workspace content", async ({ page 
     probe.remove();
     return colors;
   });
-  expect(inputFocus.outlineStyle).toBe("none");
-  expect(inputFocus.boxShadow).toContain(focusColors.indigo);
+  // The v3 HUD draws the focus ring as a visible 1px outline (hud-workspace.css), not a box-shadow.
+  expect(inputFocus.outlineStyle).toBe("solid");
   expect(inputFocus.boxShadow).not.toContain(focusColors.magenta);
   const closeColors = await page.locator("#agent-collapse").evaluate((element) => {
     const style = getComputedStyle(element);
@@ -246,11 +246,11 @@ test("workspace uses the supplied Atlas Workspace brand asset", async ({ page })
   await expect(logo).toHaveAttribute("src", "/icon_without_name_lon_web.svg");
   await expect(logo).toHaveAttribute("alt", "Astro Survey Atlas Workspace");
   await expect(logo).toHaveAttribute("width", "72");
-  await expect(logo).toHaveAttribute("height", "28");
+  await expect(logo).toHaveAttribute("height", "30");
   await expect(logo).toHaveAttribute("data-theme-logo", "light");
   await expect.poll(() => logo.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator(".brand-wordmark strong")).toHaveText("Astro Survey Atlas");
-  await expect(page.locator(".brand-wordmark small")).toHaveText("ASA·用户数据工作区");
+  await expect(page.locator(".brand-wordmark small")).toHaveText("ASA · 用户数据工作区");
   await expect(page.locator(".brand-wordmark")).toBeVisible();
 
   await page.locator("#theme-toggle").click();

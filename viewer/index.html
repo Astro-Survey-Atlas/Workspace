@@ -25,10 +25,11 @@
       <div id="workspace-notification-deck" class="workspace-notification-deck" aria-live="polite" aria-atomic="false"></div>
       <header class="topbar">
         <div class="brand-lockup">
-          <img class="brand-logo brand-mark" src="/icon_without_name_lon_web.svg" alt="Astro Survey Atlas Workspace" width="72" height="28" data-theme-logo="light" />
-          <span class="brand-wordmark"><strong>Astro Survey Atlas</strong><small>ASA·用户数据工作区</small></span>
+          <img class="brand-logo brand-mark" src="/icon_without_name_lon_web.svg" alt="Astro Survey Atlas Workspace" width="72" height="30" data-theme-logo="light" />
+          <span class="brand-wordmark"><strong>Astro Survey Atlas</strong><small>ASA · 用户数据工作区</small></span>
           <span id="dataset-name" class="sr-only">用户资产与公开覆盖</span>
         </div>
+        <span class="mode-marker" aria-hidden="true"><i></i>WORKSPACE</span>
         <div class="mode-control" role="group" aria-label="视图模式">
           <button type="button" class="mode-button" data-mode="packages">公开资源集</button>
           <button type="button" class="mode-button" data-mode="connectors">连接器</button>
@@ -38,8 +39,9 @@
           <button type="button" class="mode-button" data-mode="system">系统配置</button>
         </div>
         <div class="toolbar-actions">
-          <button id="theme-toggle" class="icon-button" type="button" aria-label="切换到浅色主题" title="切换到浅色主题">
-            <i data-lucide="sun"></i>
+          <span id="topbar-api-state" class="statechip" role="status" data-state="connecting"><i></i><span>API CONNECTING</span></span>
+          <button id="theme-toggle" class="statechip theme-chip" type="button" aria-label="切换到浅色主题" title="切换到浅色主题">
+            <span class="theme-chip-label">◑ DAY</span>
           </button>
           <button id="controls-toggle" class="icon-button mobile-only" type="button" aria-label="显示控制" title="显示控制">
             <i data-lucide="sliders-horizontal"></i>
@@ -48,27 +50,44 @@
       </header>
 
       <aside id="controls-panel" class="controls-panel" aria-label="巡天图层与用户资产控制">
+        <div class="plate-head" id="panel-head"><b>◆</b><span id="panel-head-title">USER ASSETS</span><span class="r" id="panel-head-right">FILTERS</span></div>
         <div id="context-summary">
             <div class="panel-kicker" id="panel-kicker">DATA COVERAGE</div>
-            <h1 id="panel-dataset-name">数据覆盖</h1>
+            <h1 id="panel-dataset-name">数据覆盖</h1><button id="layers-title-help" class="status-help" hidden type="button" aria-label="数据覆盖页面说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">在天球中查看公开覆盖与用户资产覆盖，使用图层控制显示范围。球面颜色表达公开覆盖和用户资产状态；层间偏移只用于显示，不代表物理距离。选中天区后可在右侧查看详情，双击天区可进入 Aladin 探索。</span></button>
+          <button id="catalog-title-help" class="status-help" type="button" aria-label="用户资产说明" hidden><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">当前工作区中由用户登记的数据及其访问描述。只保存元数据与访问方式，不复制原始科学数据；筛选只改变中栏结果，新增资产在中栏完成，编辑和删除位于详情中。</span></button>
+          <button id="production-title-help" class="status-help" type="button" aria-label="数据生产说明" hidden><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">星表交叉匹配、人工筛选与 FITS cutout 在同一工作台中完成。</span></button>
+          <button id="packages-title-help" class="status-help" type="button" aria-label="公开资源集说明" hidden><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">这里只提供已公开巡天或望远镜数据产品的天空覆盖范围，不包含图像、星表或光谱数据本身，也不代表观测深度或完整档案内容。不同 Release、产品和波段的覆盖可能不同。勾选发布版本后点击“应用到天球”；未下载的选择会先自动下载到当前服务器，再到“数据覆盖”查看。用户数据由 Connector 独立管理。</span></button>
+          <button id="connectors-title-help" class="status-help" type="button" aria-label="连接器说明" hidden><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">登记数据所在位置与访问方式。连接检测只验证端点、路径或数据库主机；当前扫描执行仅支持 S3 / OSS，历史记录可包含其他执行器上报的结果。筛选只改变 Connector list；新增 Connector 在中栏完成，检测、执行覆盖扫描、编辑和删除位于详情抽屉，运行状态统一在“扫描记录”查看。</span></button>
           <div class="dataset-state"><span id="dataset-state">索引载入中</span></div>
 
+          <div id="package-quality-heading" class="package-sect" hidden>覆盖质量<button class="status-help" type="button" aria-label="覆盖质量统计说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">按当前目录统计各公开资源的覆盖质量，仅作只读概览，不随搜索与筛选变化。真实覆盖：已有可加载的验证几何；待补充几何：已有官方资料但尚无可验证几何；未收录：当前没有可用的公开覆盖制品。</span></button><output>只读概览</output></div>
           <dl id="metric-grid" class="metric-grid">
             <div><dt id="metric-one-label">PUBLIC</dt><dd id="metric-one">0</dd></div>
             <div><dt id="metric-two-label">WORKSPACE</dt><dd id="metric-two">0</dd></div>
             <div><dt id="metric-three-label">PENDING</dt><dd id="metric-three">0</dd></div>
             <div><dt id="metric-four-label">FAILED</dt><dd id="metric-four">0</dd></div>
             <div><dt id="metric-five-label">OBJECT-QUERYABLE</dt><dd id="metric-five">0</dd></div>
+            <div id="metric-six-wrap" hidden><dt id="metric-six-label">KINDS</dt><dd id="metric-six">0</dd></div>
           </dl>
         </div>
 
         <div id="catalog-controls">
+          <dl class="catalog-metrics">
+            <div><dt>ASSETS</dt><dd id="catalog-metric-assets">--</dd></div>
+            <div><dt>READY</dt><dd id="catalog-ready-count">--</dd></div>
+            <div><dt>PLANNED</dt><dd id="catalog-planned-count">--</dd></div>
+            <div><dt>ACQUIRED</dt><dd id="catalog-acquired-count">--</dd></div>
+            <div><dt>UNAVAILABLE</dt><dd id="catalog-error-count">--</dd></div>
+          </dl>
           <section class="control-section catalog-filters">
-            <div class="section-heading"><span>用户资产筛选 <button class="status-help" type="button" aria-label="用户资产筛选说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">这里只显示当前工作区中由用户登记的资产。筛选只改变中栏结果；新增资产在中栏完成，编辑和删除位于右栏详情。</span></button></span><output id="catalog-count">--</output></div>
-            <label class="field-label" for="catalog-kind-filter">数据类型</label>
-            <select id="catalog-kind-filter" class="field-input"><option value="all">全部类型</option><option value="catalog">星表</option><option value="image">图像</option><option value="spectra">光谱</option><option value="cube">数据立方</option><option value="timeseries">时序</option><option value="other">其他</option></select>
-            <label class="field-label" for="catalog-project-filter">项目阶段</label>
-            <select id="catalog-project-filter" class="field-input"><option value="all">全部阶段</option><option value="public_reference">公开参考</option><option value="acquired">已掌握</option><option value="processed">已加工</option><option value="deliverable">可交付</option><option value="planned">计划中</option></select>
+            <div class="catalog-filter-selects sr-only">
+              <output id="catalog-count">--</output>
+              <label class="field-label" for="catalog-kind-filter">数据类型</label>
+              <select id="catalog-kind-filter" class="field-input"><option value="all">全部类型</option><option value="catalog">星表</option><option value="image">图像</option><option value="spectra">光谱</option><option value="cube">数据立方</option><option value="timeseries">时序</option><option value="other">其他</option></select>
+              <label class="field-label" for="catalog-project-filter">项目阶段</label>
+              <select id="catalog-project-filter" class="field-input"><option value="all">全部阶段</option><option value="public_reference">公开参考</option><option value="acquired">已掌握</option><option value="processed">已加工</option><option value="deliverable">可交付</option><option value="planned">计划中</option></select>
+            </div>
+            <div id="catalog-filter-rows" class="catalog-filter-rows"></div>
           </section>
         </div>
 
@@ -81,18 +100,32 @@
 
         <div id="connector-controls" hidden>
           <section class="control-section connector-filter-section">
-            <div class="section-heading"><span>Connector 筛选 <button class="status-help" type="button" aria-label="连接器筛选说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">筛选只改变 Connector list；新增 Connector 在中栏完成，检测、执行覆盖扫描、编辑和删除位于右栏，运行状态统一在“扫描记录”查看。</span></button></span><output id="connector-filter-count">--</output></div>
-            <label class="field-label" for="connector-kind-filter">类型</label><select id="connector-kind-filter" class="field-input" aria-describedby="connector-filter-disabled-note"><option value="all">全部类型</option><option value="s3">S3 / OSS</option><option value="local">本地路径</option><option value="jdbc">JDBC 数据库</option></select>
-            <label class="field-label" for="connector-status-filter">连接状态</label><select id="connector-status-filter" class="field-input" aria-describedby="connector-filter-disabled-note"><option value="all">全部状态</option><option value="draft">未检测</option><option value="ready">可用</option><option value="error">异常</option><option value="disabled">已停用</option></select>
-            <label class="field-label" for="connector-survey-filter">巡天</label><select id="connector-survey-filter" class="field-input" aria-describedby="connector-filter-disabled-note"><option value="all">全部巡天</option></select>
+            <div class="section-heading sr-only"><span>Connector 筛选</span><output id="connector-filter-count">--</output></div>
+            <div class="connector-filter-selects sr-only">
+              <label class="field-label" for="connector-kind-filter">类型</label><select id="connector-kind-filter" class="field-input" aria-describedby="connector-filter-disabled-note"><option value="all">全部类型</option><option value="s3">S3 / OSS</option><option value="local">本地路径</option><option value="jdbc">JDBC 数据库</option></select>
+              <label class="field-label" for="connector-status-filter">连接状态</label><select id="connector-status-filter" class="field-input" aria-describedby="connector-filter-disabled-note"><option value="all">全部状态</option><option value="draft">未检测</option><option value="ready">可用</option><option value="error">异常</option><option value="disabled">已停用</option></select>
+              <label class="field-label" for="connector-survey-filter">巡天</label><select id="connector-survey-filter" class="field-input" aria-describedby="connector-filter-disabled-note"><option value="all">全部巡天</option></select>
+            </div>
+            <div id="connector-filter-rows" class="connector-filter-rows"></div>
             <p id="connector-filter-disabled-note" class="control-note connector-filter-disabled-note" hidden>扫描记录视图：左侧这些筛选仅适用于 Connector list。</p>
             <p id="connector-scanning-notice" class="control-note connector-scanning-notice" role="status" hidden></p>
+            <div id="connector-survey-rows" class="connector-filter-rows"></div>
           </section>
         </div>
 
         <div id="layer-controls" hidden>
+          <details class="status-overview" id="layer-status-overview">
+            <summary>状态概览<span id="layer-status-summary">--</span></summary>
+            <dl class="metrics" aria-label="覆盖状态">
+              <div><dt>ACTIVE</dt><dd id="layer-metric-active">0</dd></div>
+              <div><dt>PUBLIC</dt><dd id="layer-metric-public">0</dd></div>
+              <div><dt>OWNED</dt><dd id="layer-metric-owned">0</dd></div>
+              <div><dt>SCANS</dt><dd id="layer-metric-scans">0</dd></div>
+              <div><dt>CELLS</dt><dd id="layer-metric-cells">0</dd></div>
+            </dl>
+          </details>
           <section class="control-section layer-survey-section">
-            <div class="section-heading"><span>数据图层 <button class="status-help" type="button" aria-label="数据覆盖页面说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">在天球中查看公开覆盖与用户资产覆盖，使用图层控制显示范围。球面颜色表达公开覆盖和用户资产状态；层间偏移只用于显示，不代表物理距离。选中天区后可在右侧查看详情，双击天区可进入 Aladin 探索。</span></button></span><output id="layer-visible-output">0 SOURCES · 0 CELLS</output></div>
+            <div class="section-heading"><span>数据图层</span><output id="layer-visible-output">0 SOURCES · 0 CELLS</output></div>
             <div id="sky-layer-list" class="survey-list sky-layer-list" aria-label="可排序数据图层"></div>
           </section>
         </div>
@@ -103,7 +136,7 @@
             <button id="production-view-pipelines" type="button" aria-pressed="false">其他流水线</button>
           </div>
           <section id="workflow-run-history-section" class="control-section workflow-run-history-section">
-            <div class="section-heading"><span>Workflow 执行</span><output id="workflow-run-history-count">0</output><button id="workflow-history-refresh" class="icon-button" type="button" aria-label="刷新 Workflow 执行记录" title="刷新 Workflow 执行记录"><i data-lucide="refresh-cw"></i></button></div>
+            <div class="section-heading"><span>执行记录</span><output id="workflow-run-history-count">0</output><button id="workflow-history-refresh" class="icon-button" type="button" aria-label="刷新 Workflow 执行记录" title="刷新 Workflow 执行记录"><i data-lucide="refresh-cw"></i></button></div>
             <div id="workflow-run-history" class="workflow-run-history" aria-label="Workflow 执行记录"></div>
             <div id="workflow-run-history-empty" class="catalog-empty" hidden>暂无 Workflow 执行记录。</div>
           </section>
@@ -127,12 +160,12 @@
             </details>
           </section>
           <nav class="settings-tabs side-tabs" role="tablist" aria-label="系统配置视图" aria-orientation="vertical">
-            <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="ai"><b>01</b>AI Provider</button>
-            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="mcp"><b>02</b>MCP Server</button>
-            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="runtime"><b>03</b>数据服务</button>
-            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="downloads"><b>04</b>下载</button>
-            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="capabilities"><b>05</b>生产能力</button>
-            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="backup"><b>06</b>备份与恢复</button>
+            <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="ai"><b>01</b>AI Provider<small id="settings-tab-ai-count"></small></button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="mcp"><b>02</b>MCP Server<small id="settings-tab-mcp-count"></small></button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="runtime"><b>03</b>数据服务<small></small></button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="downloads"><b>04</b>下载<small></small></button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="capabilities"><b>05</b>生产能力<small></small></button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="backup"><b>06</b>备份与恢复<small></small></button>
           </nav>
         </div>
       </aside>
@@ -144,18 +177,15 @@
           </div>
           <dl class="catalog-summary">
             <div><dt>ASSETS</dt><dd id="catalog-user-count">--</dd></div>
-            <div><dt>READY</dt><dd id="catalog-ready-count">--</dd></div>
-            <div><dt>PLANNED</dt><dd id="catalog-planned-count">--</dd></div>
-            <div><dt>ACQUIRED</dt><dd id="catalog-acquired-count">--</dd></div>
-            <div><dt>UNAVAILABLE</dt><dd id="catalog-error-count">--</dd></div>
+            <div class="catalog-summary-filters"><dt>已应用筛选</dt><dd id="catalog-filter-count">0</dd></div>
           </dl>
         </header>
         <div class="catalog-search-bar">
           <label class="sr-only" for="catalog-search">搜索数据资产</label>
-          <input id="catalog-search" class="field-input" type="search" placeholder="搜索名称、巡天、Tag、路径…" title="可搜索用户资产名称、巡天、发布、Tag、路径或 Connector" />
+          <input id="catalog-search" class="field-input" type="search" placeholder="搜索名称、巡天、发布、Tag、路径或 Connector" title="可搜索用户资产名称、巡天、发布、Tag、路径或 Connector" />
           <button id="catalog-new" class="primary-command compact-command btn hot" type="button"><i data-lucide="plus"></i><span>新增用户资产</span></button>
          </div>
-            <div class="catalog-columns"><span>数据资产 · 巡天 · 发布</span><span>类型</span><span>使用阶段 <button class="status-help" type="button" aria-label="使用阶段说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">使用阶段说明</span><span class="status-help-tooltip" role="tooltip">计划中：已登记但尚未准备使用。已掌握：已获得数据或访问权，但不代表已经建立空间覆盖。已处理：已完成项目处理。可用：可作为项目交付或分析输入。公开参考：仅作为公开说明参考。</span></button></span></div>
+            <div class="catalog-columns"><span>数据资产 / 巡天 · 发布</span><span>类型</span><span>阶段<button class="status-help" type="button" aria-label="使用阶段说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">使用阶段说明</span><span class="status-help-tooltip" role="tooltip">计划中：已登记但尚未准备使用。已掌握：已获得数据或访问权，但不代表已经建立空间覆盖。已加工：已完成项目处理。可交付：可作为项目交付或分析输入。公开参考：仅作为公开说明参考。</span></button></span><span>空间覆盖</span><span>访问</span><span>操作</span></div>
         <div id="catalog-asset-list" class="catalog-asset-list"></div>
         <div id="catalog-empty" class="catalog-empty" hidden>没有符合当前筛选条件的用户资产。</div>
         <div id="catalog-foot" class="catalog-foot" aria-live="polite"></div>
@@ -165,7 +195,7 @@
         <header class="catalog-stage-header">
           <div>
             <span class="panel-kicker">PUBLIC SURVEY COVERAGE</span>
-            <div class="heading-with-help"><h2>公开巡天与望远镜覆盖</h2><button class="status-help" type="button" aria-label="公开资源集页面说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">这里只提供已公开巡天或望远镜数据产品的天空覆盖范围，不包含图像、星表或光谱数据本身，也不代表观测深度或完整档案内容。不同 Release、产品和波段的覆盖可能不同。勾选发布版本后点击“应用到天球”；未下载的选择会先自动下载到当前服务器，再到“数据覆盖”查看。用户数据由 Connector 独立管理。</span></button></div>
+            <div class="heading-with-help"><h2>公开巡天与望远镜覆盖</h2></div>
           </div>
           <span class="resource-package-total"><output id="resource-package-count">0</output> PACKAGES</span>
           <dl class="sr-only">
@@ -188,7 +218,7 @@
           <button type="button" aria-controls="resource-package-list" data-resource-state="failed" aria-pressed="false">失败 <output>0</output></button>
           <button class="status-help" type="button" aria-label="状态筛选与发布选择说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">状态筛选仅改变可见行，不会勾选或取消发布版本。计数来自完整目录，不受搜索和其他筛选影响；已下载包含已应用和可更新的本地资源。失败只统计当前会话中服务器已确认失败的下载任务。已选数量始终表示全部勾选的资源，即使它们被筛选隐藏。</span></button>
         </div>
-          <div class="resource-package-columns"><span></span><span>巡天</span><span>发布 · 产品</span><span>波段</span><span>已收录覆盖 <button class="status-help" type="button" aria-label="已收录覆盖说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">已收录覆盖说明</span><span class="status-help-tooltip" role="tooltip"><span><strong>真实覆盖：</strong>已有验证过的像素几何，可以加载到 3D 天球。</span><span><strong>官方概览：</strong>只有大致范围说明，不能当作精确覆盖。</span><span><strong>待补充几何：</strong>已有官方资料，但还没有可验证的像素几何。</span><span><strong>未收录：</strong>当前没有可用的公开覆盖制品。</span></span></button></span><span>服务器状态 <button class="status-help" type="button" aria-label="服务器状态说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">服务器状态说明</span><span class="status-help-tooltip" role="tooltip"><span><strong>未下载：</strong>当前服务器还没有覆盖包。</span><span><strong>下载中：</strong>正在把覆盖包保存到当前服务器。</span><span><strong>已下载：</strong>覆盖包已保存，但还没有显示到天球。</span><span><strong>已应用：</strong>覆盖正在“数据覆盖”天球中显示。</span><span><strong>可更新：</strong>目录有比本地更近的覆盖包版本。</span><span><strong>失败：</strong>下载或校验没有完成，可以再次点击“应用到天球”。</span></span></button></span></div>
+          <div class="resource-package-columns"><span></span><span>巡天 / 设施</span><span>发布 · 产品</span><span>波段</span><span>已收录覆盖 <button class="status-help" type="button" aria-label="已收录覆盖说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">已收录覆盖说明</span><span class="status-help-tooltip" role="tooltip"><span><strong>真实覆盖：</strong>已有验证过的像素几何，可以加载到 3D 天球。</span><span><strong>官方概览：</strong>只有大致范围说明，不能当作精确覆盖。</span><span><strong>待补充几何：</strong>已有官方资料，但还没有可验证的像素几何。</span><span><strong>未收录：</strong>当前没有可用的公开覆盖制品。</span></span></button></span><span>服务器状态 <button class="status-help" type="button" aria-label="服务器状态说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">服务器状态说明</span><span class="status-help-tooltip" role="tooltip"><span><strong>未下载：</strong>当前服务器还没有覆盖包。</span><span><strong>下载中：</strong>正在把覆盖包保存到当前服务器。</span><span><strong>已下载：</strong>覆盖包已保存，但还没有显示到天球。</span><span><strong>已应用：</strong>覆盖正在“数据覆盖”天球中显示。</span><span><strong>可更新：</strong>目录有比本地更近的覆盖包版本。</span><span><strong>失败：</strong>下载或校验没有完成，可以再次点击“应用到天球”。</span></span></button></span><span></span></div>
         <div id="resource-package-list" class="resource-package-list"></div>
         <div id="resource-package-empty" class="catalog-empty" hidden>暂无符合当前条件的公开覆盖资源。</div>
         <footer class="resource-package-foot">
@@ -200,9 +230,10 @@
       <section id="connector-stage" class="catalog-stage connector-stage" aria-label="连接器目录" hidden>
         <header class="catalog-stage-header">
           <div>
-            <span class="panel-kicker">DATA ACCESS CONFIGURATION</span>
+            <span class="panel-kicker">CONNECTORS</span>
             <div class="heading-with-help"><h2>连接器</h2><button class="status-help" type="button" aria-label="连接器页面说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">登记数据所在的位置和访问方式。连接检测只验证端点、路径或数据库主机；当前扫描执行仅支持 S3 / OSS，历史记录可包含其他执行器上报的结果。</span></button></div>
           </div>
+          <span class="connector-stage-total"><output id="connector-stage-total">-- CONNECTORS</output></span>
           <dl class="catalog-summary" hidden>
             <div><dt>总数</dt><dd id="connector-count">0</dd></div>
             <div><dt>草稿</dt><dd id="connector-draft-count">0</dd></div>
@@ -220,10 +251,11 @@
             <input id="connector-search" class="field-input" type="search" placeholder="搜索名称、路径、类型、状态、巡天或发布" />
             <button id="connector-new" class="primary-command compact-command" type="button"><i data-lucide="plus"></i><span>新增 Connector</span></button>
           </div>
-          <div class="connector-columns"><span>连接器</span><span>路径</span><span>类型</span><span>连接状态 <button class="status-help" type="button" aria-label="连接状态说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">连接状态说明</span><span class="status-help-tooltip" role="tooltip">未检测：配置已保存但尚未验证。可用：最近一次检测通过。异常：最近一次检测失败。已停用：不会用于新的访问或扫描。</span></button></span></div>
+          <div class="connector-columns"><span>连接器</span><span>路径 / 端点</span><span>类型</span><span>巡天 · 发布</span><span>连接状态 <button class="status-help" type="button" aria-label="连接状态说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">连接状态说明</span><span class="status-help-tooltip" role="tooltip">未检测：配置已保存但尚未验证。可用：最近一次检测通过。异常：最近一次检测失败。已停用：不会用于新的访问或扫描。</span></button></span><span>最近检测</span><span aria-hidden="true"></span></div>
           <div id="connector-list" class="connector-list"></div>
           <div id="connector-empty" class="catalog-empty" hidden>还没有登记 Connector。</div>
           <div id="connector-detail" class="connector-detail" hidden></div>
+          <footer class="connector-foot"><span>扫描执行仅支持 S3 / OSS</span><span>筛选只改变本列表</span><output id="connector-visible-count" aria-live="polite">显示 0 / 0</output></footer>
         </section>
         <section id="connector-history-view" role="tabpanel" aria-labelledby="connector-history-tab" hidden>
           <div id="connector-history-search" class="connector-history-toolbar">
@@ -286,16 +318,16 @@
           </div>
           <div class="scene-tools">
             <button id="scene-background-settings" class="icon-button scene-action" type="button" aria-label="天球背景设置" title="天球背景设置">
-              <i data-lucide="sliders-horizontal"></i>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
             </button>
             <button id="reset-button" class="icon-button scene-reset scene-action" type="button" aria-label="重置视图" title="重置视图">
-              <i data-lucide="rotate-ccw"></i>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.7 14a8 8 0 1 0 1.6-7.2L4 10"/></svg>
             </button>
             <button id="drill-back-button" class="icon-button scene-action" type="button" aria-label="返回上一级天区" title="返回上一级天区" disabled>
-              <i data-lucide="undo-2"></i>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14h-1"/></svg>
             </button>
             <button id="aladin-fullscreen" class="icon-button scene-action" type="button" aria-label="进入全屏" title="进入全屏" hidden>
-              <i data-lucide="maximize-2"></i>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5"/></svg>
             </button>
           </div>
         </div>
@@ -321,7 +353,7 @@
         <div id="scene-legend" class="distance-legend" aria-label="场景颜色图例">
           <span id="legend-min">INNER</span><i></i><span id="legend-max">OUTER</span>
         </div>
-        <div class="cutaway-badge"><i data-lucide="layers-3"></i><span id="scene-badge">查看模式</span><output id="layer-selection-count">NO CELL</output></div>
+        <div class="cutaway-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span id="scene-badge">查看模式</span><output id="layer-selection-count">NO CELL</output></div>
         <aside id="coverage-hover" class="coverage-hover" aria-live="polite" hidden></aside>
         <aside id="region-scene-legend" class="region-scene-legend" aria-live="polite" hidden></aside>
         <div id="coverage-context-menu" class="coverage-context-menu" role="menu" hidden>
@@ -334,32 +366,37 @@
 
       <div id="data-production-workbench" class="data-production-workbench" hidden>
       <section id="workflow-stage" class="workflow-stage" aria-label="星表交叉匹配 Workflow" hidden>
+        <div class="wf-plate wf-head-plate">
         <header class="workflow-stage-header">
           <div>
             <span class="panel-kicker">WORKSPACE WORKFLOW</span>
-            <div class="heading-with-help"><h2 id="workflow-stage-title">Euclid × DESI → 筛选 → FITS cutout</h2><button class="status-help" type="button" aria-label="星表 Workflow 页面说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">新建星表 Workflow，配置查询、匹配和 FITS cutout 参数；在执行步骤中查看进度，在等待输入时完成人工筛选，再预览或下载结果。</span></button></div>
+            <div class="heading-with-help"><h2 id="workflow-stage-title" title="星表交叉匹配 Workflow">Euclid × DESI → 筛选 → FITS cutout</h2><button class="status-help" type="button" aria-label="星表 Workflow 页面说明"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">新建星表 Workflow，配置查询、匹配和 FITS cutout 参数；在执行步骤中查看进度，在等待输入时完成人工筛选，再预览或下载结果。</span></button></div>
           </div>
           <div class="stage-primary-actions"><button id="workflow-new" class="primary-command compact-command" type="button"><i data-lucide="plus"></i><span>新建任务</span></button><span id="workflow-run-id" class="workflow-run-id" title="暂无执行记录">NO RUN</span><span id="workflow-status-badge" class="run-status" data-status="idle">IDLE</span></div>
         </header>
         <section class="production-track" aria-label="Workspace 工作流阶段">
           <div class="section-heading"><span>工作流阶段</span><span>WORKSPACE</span></div>
           <div class="production-actions">
-            <div class="production-action active"><strong>01</strong><span>星表查询与匹配</span><small>Euclid × DESI</small></div>
-            <div class="production-action"><strong>02</strong><span>人工筛选</span><small>人在回路</small></div>
-            <div class="production-action"><strong>03</strong><span>FITS cutout</span><small>MCP 分组执行</small></div>
-            <div class="production-action"><strong>04</strong><span>导出</span><small>数据与血缘</small></div>
+            <div class="production-action active"><strong>01</strong><span>星表查询与匹配<small>Euclid × DESI</small></span></div>
+            <div class="production-action"><strong>02</strong><span>人工筛选<small>人在回路</small></span></div>
+            <div class="production-action"><strong>03</strong><span>FITS cutout<small>MCP 分组执行</small></span></div>
+            <div class="production-action"><strong>04</strong><span>导出<small>数据与血缘</small></span></div>
           </div>
         </section>
-        <section class="workflow-tool-health-section" aria-label="Workflow 工具状态">
-          <div class="section-heading"><span>Workflow 工具</span><span id="workflow-tool-count">0 TOOLS</span></div>
-          <div id="workflow-tool-health" class="tool-health-list"></div>
-        </section>
+        </div>
         <div class="hud-workflow-split">
-        <section class="pipeline-section" aria-labelledby="pipeline-heading">
-              <div class="section-heading"><span id="pipeline-heading">执行步骤 <button class="status-help" type="button" aria-label="执行步骤状态说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">执行步骤状态说明</span><span class="status-help-tooltip" role="tooltip">未开始：尚未执行。执行中：系统正在运行。等待输入：需要人工决定。完成：步骤成功结束。失败：步骤未完成，可查看错误或重试。</span></button></span><span id="pipeline-progress">0 / 8</span></div>
-          <ol id="workflow-steps" class="workflow-steps"></ol>
+        <section class="pipeline-section wf-plate" aria-labelledby="pipeline-heading">
+          <div class="section-heading"><span id="pipeline-heading">EXECUTION STEPS <button class="status-help" type="button" aria-label="执行步骤状态说明"><i data-lucide="info" aria-hidden="true"></i><span class="sr-only">执行步骤状态说明</span><span class="status-help-tooltip" role="tooltip">未开始：尚未执行。执行中：系统正在运行。等待输入：需要人工决定。完成：步骤成功结束。失败：步骤未完成，可查看错误或重试。</span></button></span><span id="pipeline-progress">0 / 8</span></div>
+          <div class="wf-body">
+            <ol id="workflow-steps" class="workflow-steps"></ol>
+            <div class="wf-progress" aria-hidden="true"><i id="workflow-progress-bar"></i></div>
+            <section class="workflow-tool-health-section" aria-label="Workflow 工具状态">
+              <div class="section-heading"><span>Workflow 工具</span><span id="workflow-tool-count">0 TOOLS</span></div>
+              <div id="workflow-tool-health" class="tool-health-list"></div>
+            </section>
+          </div>
         </section>
-        <div class="hud-workflow-results">
+        <div class="hud-workflow-results wf-plate hot">
         <section class="results-section" aria-labelledby="results-heading">
           <div class="results-toolbar">
             <div class="section-heading"><span id="results-heading">Result preview</span><span id="workflow-preview-count">0 ROWS</span></div>
@@ -372,7 +409,7 @@
           </div>
           <div class="result-table-wrap">
             <table id="workflow-result-table" class="result-table"><thead></thead><tbody></tbody></table>
-            <div id="workflow-result-empty" class="result-empty">NO RESULT</div>
+            <div id="workflow-result-empty" class="result-empty"><span>NO RESULT · 等待执行</span></div>
           </div>
         </section>
         <section id="workflow-cutouts" class="results-section" aria-labelledby="workflow-cutouts-heading" hidden>
@@ -396,9 +433,10 @@
         </section>
         </div>
         </div>
-        <section id="workflow-gate" class="workflow-gate" hidden>
+        <section id="workflow-gate" class="workflow-gate wf-plate" hidden>
+          <div class="gate-head"><span class="panel-kicker">HUMAN GATE</span><span class="gate-state">WAITING</span></div>
+          <div class="gate-body">
           <div class="gate-copy">
-            <span class="panel-kicker">HUMAN GATE</span>
             <h3 id="workflow-gate-title">等待人工筛选</h3>
             <p id="workflow-gate-message"></p>
           </div>
@@ -413,6 +451,7 @@
           </div>
           <div id="workflow-region-controls" class="gate-controls" hidden>
             <button id="workflow-adjust-region" class="command-button" type="button">按左侧参数重试</button>
+          </div>
           </div>
         </section>
       </section>
@@ -505,6 +544,7 @@
         <div id="inspector-view">
           <div class="inspector-heading">
             <div class="panel-kicker" id="inspector-kicker">CELL INSPECTOR</div>
+            <button id="inspector-help" class="status-help" type="button" aria-label="选区操作指引"><i data-lucide="info" aria-hidden="true"></i><span class="status-help-tooltip" role="tooltip">左键点击区块查看覆盖；右键打开任务菜单或进入 Aladin。</span></button>
             <button id="inspector-close" class="icon-button inspector-close" type="button" aria-label="关闭详情面板"><span aria-hidden="true">×</span></button>
           </div>
           <div id="inspector-empty" class="inspector-empty">
@@ -675,7 +715,7 @@
       </section>
 
       <footer class="statusbar">
-        <form id="agent-collapsed-form" class="agent-collapsed-form"><button id="agent-open" class="agent-open-button" type="button" aria-label="打开 Agent 对话" title="打开 Agent 对话"><i data-lucide="message-square"></i></button><button id="agent-collapsed-attach" class="agent-plus-button" type="button" aria-label="附加 Workspace 上下文" title="附加 Workspace 上下文"><i data-lucide="plus"></i></button><input id="agent-collapsed-input" type="text" maxlength="2000" placeholder="与 Workspace Agent 沟通" /><button class="agent-submit-button" type="submit" aria-label="提交 Agent 消息" title="提交 Agent 消息"><i data-lucide="send"></i></button></form>
+        <form id="agent-collapsed-form" class="agent-collapsed-form"><button id="agent-open" class="agent-open-button" type="button" aria-label="打开 Agent 对话" title="打开 Agent 对话"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg></button><button id="agent-collapsed-attach" class="agent-plus-button" type="button" aria-label="附加 Workspace 上下文" title="附加 Workspace 上下文"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><input id="agent-collapsed-input" type="text" maxlength="2000" placeholder="需要时，与 Agent 沟通…" /><button class="agent-submit-button" type="submit" aria-label="提交 Agent 消息" title="提交 Agent 消息"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
         <!-- Kept for backwards-compatible e2e selectors; the visible statusbar
              is now the Agent input above it. -->
         <span id="service-status" class="service-status-legacy" aria-hidden="true">SERVICE CONNECTING</span>

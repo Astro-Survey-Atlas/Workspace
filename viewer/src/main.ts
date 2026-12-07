@@ -157,6 +157,19 @@ function renderCoverageMetrics(): void {
     byId(`${valueId}-label`).textContent = label;
     byId(valueId).textContent = formatInteger(value);
   });
+  const scanning = coverageStatusesByAsset.size ? [...coverageStatusesByAsset.values()].filter((status) => status.coverage === "pending").length : 0;
+  byId("layer-metric-active").textContent = formatInteger(active);
+  byId("layer-metric-public").textContent = formatInteger(publicSources.size);
+  byId("layer-metric-owned").textContent = formatInteger(ownedLayers.length);
+  byId("layer-metric-scans").textContent = formatInteger(scanning);
+  byId("layer-status-summary").textContent = `已启用 ${formatInteger(active)}${scanning ? ` · 扫描中 ${formatInteger(scanning)}` : ""}`;
+}
+
+/** The coverage plate keeps its status line quiet unless loading failed or the index is incomplete. */
+function syncLayerDatasetState(): void {
+  if (mode !== "layers") return;
+  const state = byId("dataset-state");
+  state.parentElement?.toggleAttribute("hidden", !/失败|错误|尚未|不可用/.test(state.textContent ?? ""));
 }
 
 function assetsForSelection(selection: SurveyLayerSelection): DataAssetRecord[] {
@@ -516,6 +529,7 @@ function renderConnectorMetrics(metrics: ConnectorMetrics): void {
     ["metric-three", "DRAFT", metrics.draft],
     ["metric-four", "ERROR", metrics.error],
     ["metric-five", "DISABLED", metrics.disabled],
+    ["metric-six", "KINDS", metrics.kinds],
   ];
   values.forEach(([valueId, label, value]) => {
     byId(`${valueId}-label`).textContent = label;
@@ -786,10 +800,10 @@ function applyTheme(theme: WorkspaceTheme, source: "initial" | "user" | "system"
   themeToggle.setAttribute("aria-label", `切换到${targetLabel}主题`);
   themeToggle.title = `切换到${targetLabel}主题`;
   themeToggle.replaceChildren();
-  const icon = document.createElement("i");
-  icon.dataset.lucide = target === "light" ? "sun" : "moon";
-  themeToggle.append(icon);
-  createIcons({ icons: { Moon, Sun }, attrs: { "aria-hidden": "true" } });
+  const chipLabel = document.createElement("span");
+  chipLabel.className = "theme-chip-label";
+  chipLabel.textContent = theme === "dark" ? "◑ DAY" : "◐ NIGHT";
+  themeToggle.append(chipLabel);
   layerViewer?.setTheme(theme);
   applySceneBackground(storedSceneBackground());
   window.dispatchEvent(new CustomEvent("astro:theme-change", { detail: { theme, source } }));
@@ -850,11 +864,29 @@ document.addEventListener("pointerdown", (event) => {
   }
 });
 
+function setServiceState(state: "online" | "error"): void {
+  byId("service-status").textContent = state === "online" ? "SERVICE ONLINE" : "SERVICE ERROR";
+  const chip = byId("topbar-api-state");
+  chip.dataset.state = state;
+  chip.classList.toggle("live", state === "online");
+  chip.querySelector("span")!.textContent = state === "online" ? "API ONLINE" : "API ERROR";
+}
+
+const PANEL_HEAD_BY_MODE: Record<ViewMode, [string, string]> = {
+  catalog: ["USER ASSETS", "FILTERS"],
+  packages: ["PUBLIC COVERAGE", "CATALOG"],
+  connectors: ["ACCESS", "CONNECTORS"],
+  layers: ["DATA COVERAGE", "LAYERS"],
+  workflow: ["PRODUCTION", "WORKFLOW"],
+  system: ["SETTINGS", "WORKSPACE"],
+};
+
 function showFatal(error: unknown): void {
   console.error(error);
   notifyWorkspaceError(error, "Atlas 初始化/API 错误");
   byId("dataset-state").textContent = "载入失败";
-  byId("service-status").textContent = "SERVICE ERROR";
+  byId("dataset-state").parentElement?.removeAttribute("hidden");
+  setServiceState("error");
   loadingIndicator.classList.remove("visible", "error");
 }
 
@@ -1042,10 +1074,14 @@ function renderAladinFullscreenState(): void {
   button.setAttribute("aria-label", aladinFullscreen ? "退出全屏" : "进入全屏");
   button.title = aladinFullscreen ? "退出全屏" : "进入全屏";
   button.replaceChildren();
-  const icon = document.createElement("i");
-  icon.dataset.lucide = aladinFullscreen ? "minimize-2" : "maximize-2";
-  button.append(icon);
-  createIcons({ icons: { Maximize2, Minimize2 }, attrs: { "aria-hidden": "true" } });
+  if (aladinFullscreen) {
+    const icon = document.createElement("i");
+    icon.dataset.lucide = "minimize-2";
+    button.append(icon);
+    createIcons({ icons: { Minimize2 }, attrs: { "aria-hidden": "true" } });
+  } else {
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5"/></svg>';
+  }
   stage.dataset.fullscreen = String(aladinFullscreen);
   syncAladinFullscreenInspector();
 }
@@ -1421,6 +1457,7 @@ function renderLayerState(state: SurveyLayerState): void {
   byId("camera-distance").textContent = `${state.cameraDistance.toFixed(2)} R`;
   const visibleSources = state.visibleSurveyIds.length + state.visibleAssetIds.length + state.visibleWorkspaceLayerKeys.length;
   byId("layer-visible-output").textContent = `${visibleSources} SOURCES · ${formatInteger(state.visibleCellCount)} CELLS`;
+  byId("layer-metric-cells").textContent = formatInteger(state.visibleCellCount);
   renderRegionSceneLegend(state);
   byId("legend-min").textContent = state.layoutMode === "layers" ? "INNER" : "1 SURVEY";
   byId("legend-max").textContent = state.layoutMode === "layers" ? "OUTER" : "MOST OVERLAP";
@@ -2788,8 +2825,9 @@ const coverageResultCache = new Map<string, { at: number; value: CoverageResult 
 
 function selectedCoverageJobKeys(): string[] {
   const ids = [...new Set([...visibleAssetIds, ...(selectedLayerAssetId ? [selectedLayerAssetId] : [])])];
-  return [...ids, ...ids.map(id => `status:${id}`),
-    ...(visibleWorkspaceLayerKeys.size ? ["@extra"] : []),
+  // The bulk coverage read returns every scanned asset. It stays in front of
+  // the per-asset fan-out so the globe does not request each asset in turn.
+  return ["@extra", ...ids, ...ids.map(id => `status:${id}`),
     ...(visibleSurveyIds.has("euclid") ? ["@overview"] : [])];
 }
 
@@ -2851,41 +2889,93 @@ async function loadWorkspaceAssetCoverage(scannedAssetId?: string): Promise<void
   const nside = surveyFootprints?.nside ?? 16;
   for (const [id, layer] of workspaceAssetLayers) if (!available.has(id) || layer.nside !== nside) workspaceAssetLayers.delete(id);
   for (const id of coverageStatusesByAsset.keys()) if (!available.has(id)) coverageStatusesByAsset.delete(id);
-  const keys = [...assets.map(asset => asset.id), "@extra", ...assets.map(asset => `status:${asset.id}`), "@overview"];
+  const keys = ["@extra", ...assets.map(asset => asset.id), ...assets.map(asset => `status:${asset.id}`), "@overview"];
   const cached = new Map<string, CoverageResult>();
+  const refreshesScannedAsset = (key: string): boolean => scannedAssetId !== undefined
+    && (key === scannedAssetId || key === `status:${scannedAssetId}` || key === "@extra");
   for (const key of keys) {
     const entry = coverageResultCache.get(`${nside}:${key}`);
-    if (!scannedAssetId && entry && Date.now() - entry.at < 60_000) cached.set(key, entry.value);
+    if (!refreshesScannedAsset(key) && entry && Date.now() - entry.at < 60_000) cached.set(key, entry.value);
   }
-  const scheduleRender = (): void => {
+  let bulkAssetCoverageReady = false;
+  const bulkAssetIds = new Set<string>();
+  let globePayload = "";
+  let globeOrder = "";
+  let globeVisibility = "";
+  const workspaceCoveragePayload = (): string => {
+    const assetPayload = [...workspaceAssetLayers.entries()].sort(([left], [right]) => left.localeCompare(right))
+      .map(([id, layer]) => `${id}:${layer.pixels.join(",")}`).join("|");
+    const extraPayload = [...workspaceExtraLayers.entries()].sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, layer]) => `${key}:${layer.pixels.join(",")}`).join("|");
+    return `${nside}:${assetPayload}:${extraPayload}`;
+  };
+  const paintSidebar = (): void => {
     renderCoverageLoading();
+    if (generation !== coverageLoadGeneration || mode !== "layers") return;
+    buildSurveyList();
+    renderCoverageMetrics();
+    const inspected = selectedLayerAssetId ? assets.find(asset => asset.id === selectedLayerAssetId) : undefined;
+    if (inspected) renderLayerAssetDetails(inspected);
+  };
+  const paintGlobe = (): void => {
     if (coverageRenderFrame !== null) return;
     coverageRenderFrame = requestAnimationFrame(() => {
       coverageRenderFrame = null;
       if (generation !== coverageLoadGeneration || !layerViewer) return;
-      layerViewer.setWorkspaceCoverageLayers([...workspaceAssetLayers.values(), ...workspaceExtraLayers.values()], nside);
       const known = knownLayerOrderKeys();
-      layerOrder = [...layerOrder.filter(key => known.includes(key)), ...known.filter(key => !layerOrder.includes(key))];
-      applyLayerOrder(false);
+      const nextOrder = [...layerOrder.filter(key => known.includes(key)), ...known.filter(key => !layerOrder.includes(key))];
+      const payload = workspaceCoveragePayload();
+      const orderKey = nextOrder.join("\0");
+      const visibility = `${[...visibleAssetIds].sort().join(",")}\0${[...visibleWorkspaceLayerKeys].sort().join(",")}`;
+      if (payload === globePayload && orderKey === globeOrder && visibility === globeVisibility) return;
+      const payloadChanged = payload !== globePayload;
+      globePayload = payload;
+      globeOrder = orderKey;
+      globeVisibility = visibility;
+      if (payloadChanged) layerViewer.setWorkspaceCoverageLayers([...workspaceAssetLayers.values(), ...workspaceExtraLayers.values()], nside);
+      if (orderKey !== layerOrder.join("\0")) {
+        layerOrder = nextOrder;
+        applyLayerOrder(false);
+      }
       layerViewer.setVisibleAssets(visibleAssetIds);
       layerViewer.setVisibleWorkspaceLayerKeys(visibleWorkspaceLayerKeys);
-      buildSurveyList();
-      renderCoverageMetrics();
       persistLayerPreferences();
-      const inspected = selectedLayerAssetId ? assets.find(asset => asset.id === selectedLayerAssetId) : undefined;
-      if (inspected) renderLayerAssetDetails(inspected);
     });
+  };
+  const applyBulkAssetCoverage = (coverage: WorkspaceAssetCoverageResponse): void => {
+    const byAsset = new Map<string, NonNullable<WorkspaceAssetCoverageResponse["layers"]>[number]>();
+    for (const layer of coverage.layers ?? []) {
+      for (const id of coverageLayerAssetIds(layer)) if (!byAsset.has(id)) byAsset.set(id, layer);
+    }
+    for (const asset of assets) {
+      const layer = byAsset.get(asset.id);
+      if (layer) {
+        workspaceAssetLayers.set(asset.id, normalizedAssetCoverage(asset, { ...coverage, pixels: layer.pixels, layers: [layer] }));
+        bulkAssetIds.add(asset.id);
+        continue;
+      }
+      // The bulk snapshot is complete for the real API: an asset with no scan
+      // has no cells. An asset that does have a scan but was omitted (the e2e
+      // mock only answers `assetIds=`) must still be fetched on its own.
+      if (!asset.activeScan) {
+        workspaceAssetLayers.set(asset.id, normalizedAssetCoverage(asset, { status: "ready", index: coverage.index, nside, pixels: [], byAsset: [], layers: [] }));
+      }
+    }
+    bulkAssetCoverageReady = true;
   };
   const applyResult = (key: string, value: CoverageResult): void => {
     if (value.kind === "asset") {
       workspaceAssetLayers.set(value.layer.assetId, value.layer);
       if (key === scannedAssetId && value.layer.pixels.length) { visibleAssetIds.add(key); prioritizeCoverageSelection(); }
     } else if (value.kind === "status") value.statuses.forEach(status => coverageStatusesByAsset.set(status.assetId, status));
-    else if (value.kind === "extra") applyExtraCoverage(value, assets, nside);
-    else if (value.overview) {
+    else if (value.kind === "extra") {
+      applyExtraCoverage(value, assets, nside);
+      if (value.coverage) applyBulkAssetCoverage(value.coverage);
+    } else if (value.overview) {
       astroOverview = value.overview;
       byId("dataset-state").textContent = value.overview.status === "ready"
         ? "公开覆盖与工作区已扫描空间索引已载入" : "公开覆盖已载入；工作区空间索引尚未建立";
+      syncLayerDatasetState();
     }
   };
   coverageLoader = new CoverageLoader(keys, async (key, signal): Promise<CoverageResult> => {
@@ -2900,29 +2990,42 @@ async function loadWorkspaceAssetCoverage(scannedAssetId?: string): Promise<void
       return { kind: "overview", overview: cells.length ? await workspaceApi.skyOverview({ survey: "euclid", release: "euclid-q1", nside: 16, cells }, signal) : null };
     }
     if (key.startsWith("status:")) return { kind: "status", statuses: await workspaceApi.dataAssetStatuses([key.slice(7)], signal) };
+    if (bulkAssetCoverageReady) {
+      const layer = workspaceAssetLayers.get(key);
+      const asset = assets.find(asset => asset.id === key);
+      if (layer && (bulkAssetIds.has(key) || !asset?.activeScan)) return { kind: "asset", layer };
+    }
     const asset = assets.find(asset => asset.id === key)!;
     const response = await workspaceApi.skyCoverage({ nside, assetIds: [key] }, signal);
     if (response.status === "error") throw new Error(response.message ?? "覆盖索引查询失败");
     return { kind: "asset", layer: normalizedAssetCoverage(asset, response) };
   }, (key, phase, value, error) => {
     if (generation !== coverageLoadGeneration) return;
+    if (phase === "loading" || phase === "queued") {
+      renderCoverageLoading();
+      return;
+    }
+    let geometry = false;
     if (phase === "ready" && value) {
       coverageResultCache.set(`${nside}:${key}`, { at: Date.now(), value });
       applyResult(key, value);
-    }
-    if (phase === "error" && assets.some(asset => asset.id === key)) {
+      geometry = value.kind === "asset" || value.kind === "extra";
+    } else if (phase === "error" && assets.some(asset => asset.id === key)) {
       const asset = assets.find(asset => asset.id === key)!;
       const previous = workspaceAssetLayers.get(key);
       workspaceAssetLayers.set(key, { ...(previous ?? normalizedAssetCoverage(asset, { status: "error", index: "workspace-coverage", nside, pixels: [], byAsset: [] })),
         coverageStatus: "error", message: error });
+      geometry = true;
     }
-    scheduleRender();
+    paintSidebar();
+    if (geometry) paintGlobe();
   }, cached);
   for (const [key, value] of cached) applyResult(key, value);
-  // Cached geometry is painted immediately; selected jobs always precede the
-  // global extra-layer lookup and all unselected per-asset work.
+  // Cached geometry is painted immediately; the bulk coverage read and the
+  // selected assets run before any remaining per-asset requests.
   prioritizeCoverageSelection();
-  scheduleRender();
+  paintSidebar();
+  paintGlobe();
   await coverageLoader.settled();
 }
 
@@ -3893,6 +3996,7 @@ function buildSurveyList(): void {
     });
     const swatch = document.createElement("i");
     swatch.style.background = survey ? surveyDisplayColor(survey.id, survey.color) : (asset ? workspaceAssetColor(asset.id) : workspaceLayer ? workspaceAssetColor(key) : "#d69b4e");
+    swatch.style.setProperty("--c", swatch.style.background);
     visibility.append(checkbox, swatch);
 
     const body = document.createElement("div");
@@ -3959,15 +4063,25 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
   if (nextMode === "layers" && !surveyFootprints) throw new Error("Survey footprint catalog is not configured");
   mode = nextMode;
   document.querySelector<HTMLElement>(".workspace-shell")!.dataset.viewMode = mode;
+  byId("panel-head-title").textContent = PANEL_HEAD_BY_MODE[mode][0];
+  byId("panel-head-right").textContent = PANEL_HEAD_BY_MODE[mode][1];
   if (nextMode !== "connectors") connectorPanel.deactivate();
   destroyViewer();
   // Coverage uses four semantic metrics and hides the fifth slot. Restore the
   // slot before switching to any other view so its metrics remain visible.
   byId("metric-five").parentElement?.removeAttribute("hidden");
+  byId("metric-four").parentElement?.removeAttribute("hidden");
+  byId("metric-six-wrap").hidden = mode !== "connectors";
+  byId("connectors-title-help").hidden = mode !== "connectors";
   byId("metric-grid").removeAttribute("hidden");
   byId("dataset-state").parentElement?.removeAttribute("hidden");
   setActiveButtons("[data-mode]", (button) => button.dataset.mode === mode);
   byId("catalog-controls").hidden = mode !== "catalog";
+  byId("catalog-title-help").hidden = mode !== "catalog";
+  byId("layers-title-help").hidden = mode !== "layers";
+  byId("packages-title-help").hidden = mode !== "packages";
+  byId("production-title-help").hidden = mode !== "workflow";
+  byId("package-quality-heading").hidden = mode !== "packages";
   byId("resource-package-controls").hidden = mode !== "packages";
   byId("connector-controls").hidden = mode !== "connectors";
   byId("layer-controls").hidden = mode !== "layers";
@@ -3998,7 +4112,7 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     productionPanel.deactivate();
     systemPanel.deactivate();
     resourcePackagePanel.deactivate();
-    byId("panel-kicker").textContent = "USER ASSETS";
+    byId("panel-kicker").textContent = "WORKSPACE";
     byId("panel-dataset-name").textContent = "用户资产";
     byId("dataset-state").textContent = "当前工作区的用户资产已加载";
     // Catalog statistics live once, in the stage summary; the left rail grid
@@ -4017,7 +4131,7 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     productionPanel.deactivate();
     systemPanel.deactivate();
     byId("inspector-kicker").textContent = "SURVEY INFORMATION";
-    byId("panel-kicker").textContent = "PUBLIC SURVEY COVERAGE";
+    byId("panel-kicker").textContent = "WORKSPACE";
     byId("panel-dataset-name").textContent = "公开资源集";
     let records: PublicResourcePackage[] = [];
     try {
@@ -4031,14 +4145,18 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     // Coverage quality from the catalog itself; install/active counts live in the state filter buttons.
     const loadableCount = records.filter((record) => (record.installedVersion ? record.availableReleaseIds : record.releases).length > 0).length;
     const pendingGeometryCount = records.filter((record) => !(record.installedVersion ? record.availableReleaseIds : record.releases).length && record.coverageAuthorities.length > 0).length;
-    byId("metric-one-label").textContent = "可加载覆盖";
+    byId("metric-one-label").textContent = "真实覆盖";
     byId("metric-one").textContent = String(loadableCount);
     byId("metric-two-label").textContent = "待补充几何";
     byId("metric-two").textContent = String(pendingGeometryCount);
     byId("metric-three-label").textContent = "未收录";
     byId("metric-three").textContent = String(records.length - loadableCount - pendingGeometryCount);
-    byId("metric-four-label").textContent = "ACTIVE SURVEYS";
-    byId("metric-four").textContent = String(new Set(surveyFootprints?.footprints.map((footprint) => footprint.surveyId) ?? []).size);
+    // Applied surveys are already counted by the "已应用" state filter; the quality readout keeps three tiles.
+    byId("metric-four-label").textContent = "";
+    byId("metric-four").textContent = "";
+    byId("metric-four").parentElement?.setAttribute("hidden", "true");
+    // The status line only appears when the catalog is unavailable; otherwise the plate stays quiet.
+    byId("dataset-state").parentElement?.toggleAttribute("hidden", !publicCatalogUnavailable);
     // Active product count is already shown once as the COVERAGE SOURCES status line.
     byId("metric-five-label").textContent = "";
     byId("metric-five").textContent = "";
@@ -4053,9 +4171,10 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     workflowPanel.deactivate();
     productionPanel.deactivate();
     systemPanel.deactivate();
-    byId("panel-kicker").textContent = "CONNECTOR REGISTRY";
-    byId("panel-dataset-name").textContent = "连接器配置";
+    byId("panel-kicker").textContent = "WORKSPACE";
+    byId("panel-dataset-name").textContent = "连接器";
     byId("dataset-state").textContent = "连接 S3 / OSS / JDBC 提交扫描";
+    byId("dataset-state").parentElement?.setAttribute("hidden", "");
     byId("metric-one-label").textContent = "TOTAL";
     byId("metric-one").textContent = "--";
     byId("metric-two-label").textContent = "READY";
@@ -4066,6 +4185,8 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
     byId("metric-four").textContent = "--";
     byId("metric-five-label").textContent = "DISABLED";
     byId("metric-five").textContent = "--";
+    byId("metric-six-label").textContent = "KINDS";
+    byId("metric-six").textContent = "--";
     byId("render-status").textContent = "CONNECTOR REGISTRY";
     byId("object-status").textContent = "NO CONNECTION TESTS";
     loadingIndicator.classList.remove("visible");
@@ -4076,23 +4197,27 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
   if (mode === "workflow") {
     renderProductionView();
     systemPanel.deactivate();
-    byId("panel-kicker").textContent = "DATA PRODUCTION";
+    byId("panel-kicker").textContent = "WORKSPACE";
     byId("panel-dataset-name").textContent = "数据生产";
     loadingIndicator.classList.remove("visible");
     if (productionView === "workflow") {
       productionPanel.deactivate();
       byId("inspector-kicker").textContent = "WORKFLOW RUN";
       byId("dataset-state").textContent = "星表 Workflow 与人工筛选记录";
-      byId("metric-one-label").textContent = "DONE RUNS";
+      byId("metric-one-label").textContent = "RUNS";
       byId("metric-one").textContent = "--";
-      byId("metric-two-label").textContent = "EUCLID ROWS";
+      byId("metric-two-label").textContent = "ACTIVE";
       byId("metric-two").textContent = "--";
-      byId("metric-three-label").textContent = "CANDIDATES";
+      byId("metric-three-label").textContent = "DONE";
       byId("metric-three").textContent = "--";
-      byId("metric-four-label").textContent = "DESI ROWS";
+      byId("metric-four-label").textContent = "FAILED";
       byId("metric-four").textContent = "--";
-      byId("metric-five-label").textContent = "ARTIFACTS";
+      byId("metric-five-label").textContent = "ROWS";
       byId("metric-five").textContent = "--";
+      byId("metric-six-label").textContent = "CUTOUTS";
+      byId("metric-six").textContent = "--";
+      byId("metric-six-wrap").hidden = false;
+      delete byId("dataset-state").parentElement!.dataset.tone;
       byId("render-status").textContent = "WORKFLOW RUNS";
       byId("object-status").textContent = "SELECT A RUN";
       await workflowPanel.activate();
@@ -4149,10 +4274,11 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
   targetCanvas.hidden = false;
 
   if (mode === "layers") {
-    byId("inspector-kicker").textContent = "DATA COVERAGE";
-    byId("panel-kicker").textContent = "DATA COVERAGE";
+    byId("inspector-kicker").textContent = "REGION SELECTION";
+    byId("panel-kicker").textContent = "WORKSPACE";
     byId("panel-dataset-name").textContent = "数据覆盖";
     byId("dataset-state").textContent = "公开覆盖与用户资产状态已载入";
+    syncLayerDatasetState();
     renderCoverageMetrics();
     byId("scene-mode-label").textContent = "DATA COVERAGE";
     byId("scene-mode-value").textContent = "PUBLIC + OWNED";
@@ -4164,6 +4290,9 @@ async function activateMode(nextMode: ViewMode): Promise<void> {
       // Double-click drills into Aladin through the same entry as the menu.
       onDrillDown: (region) => { void enterAladinExplorer(region).catch(showFatal); },
     });
+    // The package default (0.88–1.12) is the distant hero cutaway. Under the
+    // tactical camera it lifts scanned layers off the globe body.
+    layerViewer.setLayerRadiusRange(0.994, 1.006);
     applySceneBackground(storedSceneBackground());
     layerViewer.setLayoutMode(layerLayoutMode);
     layerViewer.setVisibleSurveys(visibleSurveyIds);
@@ -4444,7 +4573,7 @@ async function start(): Promise<void> {
   byId("dataset-name").textContent = "";
   byId("panel-dataset-name").textContent = "Atlas workspace";
   buildSurveyList();
-  byId("service-status").textContent = "SERVICE ONLINE";
+  setServiceState("online");
   window.__ASTRO_WORKSPACE_DEBUG__ = () => ({
     mode,
     cameraDistance: canvas.dataset.cameraDistance,

@@ -50,8 +50,8 @@ async function installMock(page: Page, options: Partial<Mock> = {}): Promise<Moc
   await page.route("**/api/**", async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (request.method() === "GET") {
-      if (path === "/api/surveys") return fulfill(route, { surveys: [localSurvey] });
-      if (path === "/api/public-surveys") return fulfill(route, { surveys: publicSurveys });
+      if (path === "/api/surveys") return fulfill(route, { surveys: [localSurvey], records: [] });
+      if (path === "/api/public-surveys") return fulfill(route, { surveys: publicSurveys, records: [] });
       if (path === "/api/surveys/csst") return fulfill(route, { survey: localSurvey });
       const record = publicSurveys.find(s => path === `/api/public-surveys/${s.id}`);
       if (record) return fulfill(route, { survey: record });

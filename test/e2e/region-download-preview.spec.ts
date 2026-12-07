@@ -111,14 +111,19 @@ async function installApiMock(
     const pathname = new URL(request.url()).pathname;
     const method = request.method();
 
-    if (method === "GET" && pathname === "/api/surveys") return fulfill(route, emptyResponse("surveys", []));
-    if (method === "GET" && pathname === "/api/public-surveys") return fulfill(route, emptyResponse("surveys", []));
+    if (method === "GET" && pathname === "/api/surveys") return fulfill(route, { surveys: [], records: [] });
+    if (method === "GET" && pathname === "/api/public-surveys") return fulfill(route, { surveys: [], records: [] });
     if (method === "GET" && pathname === "/api/survey-footprints") return fulfill(route, emptyFootprintManifest());
     if (method === "GET" && pathname === "/api/data-assets") return fulfill(route, emptyResponse("assets", []));
     if (method === "GET" && pathname === "/api/resource-packages/config") {
       return fulfill(route, emptyResponse("config", { catalogUrl: "https://synthetic.example/catalog.json", available: true }));
     }
     if (method === "GET" && pathname === "/api/capabilities") return fulfill(route, {});
+    if (method === "GET" && pathname === "/api/workflows") {
+      return fulfill(route, emptyResponse("workflows", [{ id: "synthetic-workflow", version: 1, key: "synthetic-workflow@1", title: "Synthetic workflow", description: "", inputSchema: {}, steps: [{ id: "parse_input", title: "Input", kind: "tool", toolId: "input.validate", dependsOn: [] }], outputs: [] }]));
+    }
+    if (method === "GET" && pathname === "/api/workflow-runs") return fulfill(route, emptyResponse("runs", []));
+    if (method === "GET" && pathname === "/api/tools") return fulfill(route, emptyResponse("tools", []));
     if (method === "GET" && pathname === "/api/connectors") return fulfill(route, emptyResponse("connectors", []));
     if (method === "GET" && pathname === "/api/agent/workspace-sessions") {
       return fulfill(route, emptyResponse("sessions", [{

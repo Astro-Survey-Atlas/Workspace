@@ -72,7 +72,7 @@ for (const width of [1440, 390]) {
     await expect(shell).not.toHaveClass(/catalog-detail-open/);
     await expect(panel).toBeHidden();
     await expect(row.locator(".catalog-row-name")).toHaveAttribute("title", longName);
-    await expect(row.locator(":scope > span")).toHaveCount(3);
+    await expect(row.locator(":scope > span")).toHaveCount(6);
 
     await row.click();
     await expect(shell).toHaveClass(/catalog-detail-open/);

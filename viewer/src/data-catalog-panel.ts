@@ -22,10 +22,21 @@ const PROJECT_LABELS: Record<DataAssetProjectState, string> = {
   public_reference: "公开参考",
   acquired: "已掌握",
   processed: "已加工",
-  deliverable: "可用",
+  deliverable: "可交付",
   planned: "计划中",
 };
 
+
+const KIND_LABELS: Record<string, string> = { catalog: "星表", image: "图像", spectra: "光谱", cube: "数据立方", timeseries: "时序", other: "其他" };
+const KIND_COLORS: Record<string, string> = { all: "#8592ff", catalog: "#5be3a4", image: "#ffc35c", spectra: "#c78bff", cube: "#ff8fb1", timeseries: "#5ec8ff", other: "#8d90b8" };
+const STAGE_COLORS: Record<string, string> = { all: "#8592ff", public_reference: "#8592ff", acquired: "#f01951", processed: "#5be3a4", deliverable: "#ffc35c", planned: "#c78bff" };
+const COVERAGE_OPTIONS: Array<[CoverageFilter, string, string]> = [["mapped", "已建立覆盖", "#8592ff"], ["unmapped", "未建立覆盖", "#ffc35c"], ["failed", "扫描失败", "#ff2e63"]];
+type CoverageFilter = "all" | "mapped" | "unmapped" | "failed";
+
+function coverageState(asset: DataAssetRecord): Exclude<CoverageFilter, "all"> {
+  if (asset.status === "unavailable") return "failed";
+  return asset.activeScan || asset.footprintIds.length ? "mapped" : "unmapped";
+}
 
 function projectStatesLabel(asset: DataAssetRecord): string {
   const states = asset.projectStates?.length ? asset.projectStates : [asset.projectState];
@@ -59,6 +70,7 @@ export class DataCatalogPanel {
   #scanInspection: LocalCsvInspection | null = null;
   #scanConnectorId: string | null = null;
   #statistics?: DataStatisticsView;
+  #coverageFilter: CoverageFilter = "all";
 
   constructor(onError: (error: unknown) => void, onConnectorSelected?: (connectorId: string) => void, onNewConnector?: () => void, onAssetChanged?: (assetId?: string) => void | Promise<void>) {
     this.#onError = onError;
@@ -292,6 +304,7 @@ export class DataCatalogPanel {
     const project = byId<HTMLSelectElement>("catalog-project-filter").value;
     return this.#assets.filter((asset) => {
       if (kind !== "all" && asset.kind !== kind) return false;
+      if (this.#coverageFilter !== "all" && coverageState(asset) !== this.#coverageFilter) return false;
       const projectStates = asset.projectStates?.length ? asset.projectStates : [asset.projectState];
       if (project !== "all" && !projectStates.includes(project as DataAssetProjectState)) return false;
       if (!query) return true;
@@ -348,17 +361,32 @@ export class DataCatalogPanel {
       product.title = product.textContent;
       const survey = document.createElement("small");
       survey.className = "catalog-row-survey asset-survey";
-      survey.textContent = `${this.#surveyName(this.#effectiveSurveyId(asset))} · ${this.#effectiveReleaseId(asset)}`;
+      survey.textContent = [this.#surveyName(this.#effectiveSurveyId(asset)), this.#effectiveReleaseId(asset)].filter((part) => part && part !== "undefined").join(" · ") || "未设置巡天";
       survey.title = survey.textContent;
       identity.append(name, survey, product);
-      const kind = document.createElement("span");
-      kind.className = "catalog-kind tag";
-      kind.textContent = asset.kind.toUpperCase();
-      const status = document.createElement("span");
-      status.className = "catalog-status tag";
+      const states = asset.projectStates?.length ? asset.projectStates : [asset.projectState];
+      row.style.setProperty("--c", STAGE_COLORS[asset.projectState] ?? "#8592ff");
+      const cell = (className: string, text: string): HTMLSpanElement => { const node = document.createElement("span"); node.className = className; node.textContent = text; return node; };
+      const tag = (className: string, text: string, dot = false): HTMLSpanElement => {
+        const node = document.createElement("span");
+        node.className = `tag ${className}`.trim();
+        if (dot) node.append(document.createElement("i"));
+        node.append(text);
+        return node;
+      };
+      const kind = cell("catalog-kind", KIND_LABELS[asset.kind] ?? asset.kind);
+      const status = cell("catalog-status", "");
       status.dataset.status = asset.projectState;
-      status.textContent = projectStatesLabel(asset);
-      row.append(identity, kind, status);
+      status.append(tag(asset.status === "unavailable" ? "warn" : states.some((state) => state === "acquired" || state === "processed" || state === "deliverable") ? "ok" : "", projectStatesLabel(asset)));
+      const coverage = coverageState(asset);
+      const coverageCell = cell("catalog-coverage", "");
+      coverageCell.append(tag(coverage === "mapped" ? "ind" : coverage === "failed" ? "hot" : "warn", coverage === "mapped" ? "已建立" : coverage === "failed" ? "扫描失败" : "未建立", true));
+      const accessKind = this.#resolvedAccesses(asset).map((access) => access.connector).find((connector) => connector !== "metadata");
+      const accessCell = cell("catalog-access", "");
+      accessCell.append(accessKind ? tag("ok", accessKind, true) : tag("", "待配置", true));
+      const action = cell("catalog-open btn sm", "详情 ›");
+      action.setAttribute("aria-hidden", "true");
+      row.append(identity, kind, status, coverageCell, accessCell, action);
       return row;
     }));
     byId("catalog-empty").hidden = assets.length > 0;
@@ -366,10 +394,18 @@ export class DataCatalogPanel {
     const readyCount = this.#assets.filter((asset) => asset.status === "ready").length;
     const stateCount = (state: string) => this.#assets.filter((asset) => (asset.projectStates?.length ? asset.projectStates : [asset.projectState]).includes(state as DataAssetProjectState)).length;
     byId("catalog-user-count").textContent = String(this.#assets.length);
+    byId("catalog-metric-assets").textContent = String(this.#assets.length);
+    byId("catalog-filter-count").textContent = String([
+      this.#coverageFilter !== "all",
+      inputValue("catalog-search").trim() !== "",
+      byId<HTMLSelectElement>("catalog-kind-filter").value !== "all",
+      byId<HTMLSelectElement>("catalog-project-filter").value !== "all",
+    ].filter(Boolean).length);
     byId("catalog-ready-count").textContent = String(readyCount);
     byId("catalog-planned-count").textContent = String(stateCount("planned"));
     byId("catalog-acquired-count").textContent = String(stateCount("acquired"));
     byId("catalog-error-count").textContent = String(this.#assets.filter((asset) => asset.status === "unavailable").length);
+    this.#renderFilterRows();
     byId("catalog-foot").textContent = `共 ${this.#assets.length} 条 · 显示 ${assets.length} 条`;
     byId("render-status").textContent = `${this.#assets.length} USER ASSETS`;
     byId("object-status").textContent = `${readyCount} READY`;
@@ -382,11 +418,70 @@ export class DataCatalogPanel {
     }
   }
 
+  #renderFilterRows(): void {
+    const root = byId("catalog-filter-rows");
+    const focused = document.activeElement instanceof HTMLInputElement && root.contains(document.activeElement) ? document.activeElement.dataset.filterKey : undefined;
+    const kindSelect = byId<HTMLSelectElement>("catalog-kind-filter");
+    const projectSelect = byId<HTMLSelectElement>("catalog-project-filter");
+    const total = this.#assets.length;
+    const projectCount = (state: string) => this.#assets.filter((asset) => (asset.projectStates?.length ? asset.projectStates : [asset.projectState]).includes(state as DataAssetProjectState)).length;
+    const groups: Array<{ title: string; name: string; rows: Array<{ key: string; label: string; meta: string; color: string; on: boolean; pick: () => void }> }> = [];
+    const kindRows = [...kindSelect.options].map((option) => ({ option, count: option.value === "all" ? total : this.#assets.filter((asset) => asset.kind === option.value).length }))
+      .filter(({ option, count }) => option.value === "all" || count > 0 || kindSelect.value === option.value);
+    groups.push({ title: "类型", name: "kind", rows: kindRows.map(({ option, count }) => ({
+      key: `kind:${option.value}`, label: option.textContent ?? option.value, meta: option.value === "all" ? `${total} / ${total}` : String(count), color: KIND_COLORS[option.value] ?? "#8592ff",
+      on: kindSelect.value === option.value, pick: () => { kindSelect.value = kindSelect.value === option.value ? "all" : option.value; },
+    })) });
+    const stageRows = [...projectSelect.options].map((option) => ({ option, count: option.value === "all" ? total : projectCount(option.value) }))
+      .filter(({ option, count }) => option.value === "all" || count > 0 || projectSelect.value === option.value);
+    groups.push({ title: "项目阶段", name: "stage", rows: stageRows.map(({ option, count }) => ({
+      key: `stage:${option.value}`, label: option.textContent ?? option.value, meta: option.value === "all" ? `${total} / ${total}` : String(count), color: STAGE_COLORS[option.value] ?? "#8592ff",
+      on: projectSelect.value === option.value, pick: () => { projectSelect.value = projectSelect.value === option.value ? "all" : option.value; },
+    })) });
+    groups.push({ title: "空间覆盖", name: "coverage", rows: COVERAGE_OPTIONS.map(([value, label, color]) => ({
+      key: `coverage:${value}`, label, meta: String(this.#assets.filter((asset) => coverageState(asset) === value).length), color,
+      on: this.#coverageFilter === value, pick: () => { this.#coverageFilter = this.#coverageFilter === value ? "all" : value; },
+    })) });
+    root.replaceChildren(...groups.flatMap((group) => {
+      const heading = document.createElement("div");
+      heading.className = "sect";
+      heading.append(group.title);
+      const count = document.createElement("output");
+      count.textContent = String(group.rows.length);
+      heading.append(count);
+      const list = document.createElement("div");
+      list.className = "rows";
+      list.setAttribute("role", "group");
+      list.setAttribute("aria-label", group.title);
+      list.append(...group.rows.map((entry) => {
+        const label = document.createElement("label");
+        label.className = `row${entry.on ? " on" : ""}`;
+        label.style.setProperty("--c", entry.color);
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.className = "sr-only";
+        input.checked = entry.on;
+        input.dataset.filterKey = entry.key;
+        input.addEventListener("change", () => { entry.pick(); this.#render(); });
+        const box = document.createElement("span"); box.className = "cb"; box.textContent = entry.on ? "✓" : "";
+        const bar = document.createElement("i"); bar.className = "bar";
+        const text = document.createElement("span");
+        const name = document.createElement("span"); name.className = "nm"; name.textContent = entry.label;
+        const meta = document.createElement("span"); meta.className = "mt"; meta.textContent = entry.meta;
+        text.append(name, meta);
+        label.append(input, box, bar, text);
+        return label;
+      }));
+      return [heading, list];
+    }));
+    if (focused) root.querySelector<HTMLInputElement>(`input[data-filter-key="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
   #renderInspector(): void {
     const asset = this.#assets.find((candidate) => candidate.id === this.#selectedId);
     const empty = byId("inspector-empty");
     const content = byId("inspector-content");
-    byId("inspector-kicker").textContent = "DATA ASSET DETAIL";
+    byId("inspector-kicker").textContent = "ASSET DETAIL";
     if (!asset) { empty.hidden = false; content.hidden = true; content.replaceChildren(); return; }
      empty.hidden = true;
      content.hidden = false;

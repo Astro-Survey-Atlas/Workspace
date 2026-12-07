@@ -208,7 +208,13 @@ export class WorkflowPanel {
   private renderRunHistory(): void {
     const list = byId("workflow-run-history");
     byId("workflow-run-history-count").textContent = String(this.runHistory.length);
-    if (this.active) byId("metric-one").textContent = String(this.runHistory.filter((run) => run.status === "succeeded").length);
+    if (this.active) {
+      const count = (statuses: string[]) => String(this.runHistory.filter((run) => statuses.includes(run.status)).length);
+      byId("metric-one").textContent = String(this.runHistory.length);
+      byId("metric-two").textContent = count(["queued", "running", "waiting_for_input"]);
+      byId("metric-three").textContent = count(["succeeded"]);
+      byId("metric-four").textContent = count(["failed"]);
+    }
     byId("workflow-run-history-empty").hidden = this.runHistory.length > 0;
     list.replaceChildren(...this.runHistory.map((run) => {
       const button = document.createElement("button");
@@ -218,20 +224,33 @@ export class WorkflowPanel {
       button.setAttribute("aria-pressed", String(run.id === this.currentRun?.id));
       button.addEventListener("click", () => void this.openRun(run.id).catch((error) => this.showError(error)));
 
-      const title = document.createElement("strong");
-      title.textContent = run.waitingReason === "filter" ? "等待人工筛选"
+      const workflowTitle = run.waitingReason === "filter" ? "等待人工筛选"
         : run.waitingReason === "region_adjust" ? "等待区域调整"
           : this.workflows.find((workflow) => workflow.key === run.workflowKey)?.title ?? run.workflowKey;
-      const detail = document.createElement("small");
       const updatedAt = new Date(run.updatedAt);
       const timestamp = Number.isNaN(updatedAt.valueOf()) ? "" : new Intl.DateTimeFormat("zh-CN", {
         month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
       }).format(updatedAt);
-      detail.textContent = `${shortId(run.id)} · ${formatInteger(run.candidateCount)} 个候选 · ${timestamp}`;
+      const statusLabel = STATUS_LABELS[run.status] ?? run.status.toUpperCase();
+      button.title = `${workflowTitle} · ${run.id}`;
+      const checkbox = document.createElement("span");
+      checkbox.className = "cb";
+      checkbox.setAttribute("aria-hidden", "true");
+      checkbox.textContent = "✓";
+      const bar = document.createElement("i");
+      bar.className = "bar";
+      const copy = document.createElement("span");
+      const title = document.createElement("strong");
+      title.className = "nm";
+      title.textContent = shortId(run.id);
+      const detail = document.createElement("small");
+      detail.className = "mt";
+      detail.textContent = `${formatInteger(run.candidateCount)} 个候选 · ${timestamp} · ${run.waitingReason ? workflowTitle : statusLabel}`;
       const status = document.createElement("span");
       status.className = "workflow-history-status";
-      status.textContent = STATUS_LABELS[run.status] ?? run.status.toUpperCase();
-      button.append(title, detail, status);
+      status.textContent = statusLabel;
+      copy.append(title, detail);
+      button.append(checkbox, bar, copy, status);
       return button;
     }));
   }
@@ -390,7 +409,7 @@ export class WorkflowPanel {
   }
 
   private renderDefinition(definition: WorkflowDefinition): void {
-    byId("workflow-stage-title").textContent = definition.title;
+    byId("workflow-stage-title").title = definition.title;
     byId("pipeline-progress").textContent = `0 / ${definition.steps.length}`;
     const list = byId<HTMLOListElement>("workflow-steps");
     list.replaceChildren(...definition.steps.map((step, index) => {
@@ -450,10 +469,9 @@ export class WorkflowPanel {
     byId("workflow-run-id").textContent = shortId(run.id);
     byId("workflow-run-id").title = run.id;
     byId("dataset-state").textContent = run.status === "succeeded" ? "工作流执行完成" : run.status === "failed" ? "工作流执行失败" : "工作流正在追踪";
-    byId("metric-two").textContent = formatInteger(run.summary.euclidRows);
-    byId("metric-three").textContent = formatInteger(run.summary.filteredRows ?? run.summary.matchRows);
-    byId("metric-four").textContent = formatInteger(run.summary.desiRows);
-    byId("metric-five").textContent = formatInteger(run.artifacts.length);
+    byId("dataset-state").parentElement!.dataset.tone = run.status === "failed" ? "alert" : run.status === "waiting_for_input" ? "warn" : "";
+    byId("metric-five").textContent = formatInteger(run.summary.filteredRows ?? run.summary.matchRows);
+    byId("metric-six").textContent = formatInteger(run.artifacts.filter((artifact) => artifact.mediaType === "application/fits").length);
     byId("object-status").textContent = `${formatInteger(run.summary.matchRows)} MATCHES`;
 
     const items = [...byId<HTMLOListElement>("workflow-steps").children] as HTMLElement[];
@@ -477,6 +495,7 @@ export class WorkflowPanel {
     });
     const completed = run.steps.filter((step) => ["succeeded", "failed", "skipped"].includes(step.status)).length;
     byId("pipeline-progress").textContent = `${completed} / ${run.steps.length}`;
+    byId("workflow-progress-bar").style.width = `${run.steps.length ? Math.round((completed / run.steps.length) * 100) : 0}%`;
 
     const gate = byId("workflow-gate");
     gate.hidden = run.status !== "waiting_for_input";
